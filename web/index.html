@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <!--
+    앱이 놓인 경로. `flutter build web --base-href /YenMate/`처럼 빌드할 때 그 값으로 바뀐다
+    (tool/build_web.sh). 아래 상대 경로(manifest.json, pwa.js 등)는 모두 이 경로를 기준으로 찾는다.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+
+  <!--
+    이 페이지가 부를 수 있는 곳. 앱 파일은 같은 사이트에서만, 바깥은 환율 API(Frankfurter)만 연다.
+    'wasm-unsafe-eval'은 그래픽 엔진(CanvasKit)과 SQLite(WebAssembly)를 켜는 데 필요하다.
+    Flutter가 화면을 그리며 <style>을 넣으므로 style-src에는 'unsafe-inline'이 있어야 한다.
+    connect-src의 blob:은 복원할 때 고른 백업 파일을 읽는 데 필요하다. 파일 고르기 플러그인이 고른 파일을
+    이 페이지 안의 blob: 주소로 넘기고 그 주소를 요청해 내용을 읽는다(바깥으로 나가는 요청이 아니다).
+    환율 API 주소를 바꾸면 여기도 같이 바꾼다(test/web/web_files_test.dart가 확인한다).
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: https://api.frankfurter.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+
+  <!--
+    화면 가장자리(노치, 둥근 모서리, 홈 표시줄)까지 앱을 깐다. 가려지는 부분은 앱이 SafeArea로 비켜
+    그린다(휴대폰 앱과 같은 코드).
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="YenMate - 일본에서 공부하거나 여행하는 사람을 위한 가계부. 엔화·원화 지갑, 환율, 아르바이트 시간과 세금, 학비 납부일 대비 현금 흐름을 한곳에서 관리해요.">
+  <meta name="theme-color" content="#F3F2EE" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141614" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+
+  <!-- 홈 화면에 추가했을 때(iOS·Android) -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="YenMate">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>YenMate</title>
+  <link rel="manifest" href="manifest.json">
+
+  <!-- 앱 파일과 글꼴을 받는 동안 빈 화면 대신 도는 표시를 보여 준다. 첫 화면이 그려지면 지운다(pwa.js). -->
+  <style>
+    html, body { margin: 0; background: #F3F2EE; }
+    #yenmate-loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #yenmate-loading::after {
+      content: ""; width: 32px; height: 32px; border-radius: 50%;
+      border: 4px solid #E5E3DD; border-top-color: #396653;
+      animation: yenmate-spin 0.9s linear infinite;
+    }
+    @keyframes yenmate-spin { to { transform: rotate(360deg); } }
+    .yenmate-noscript { font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Noto Sans KR", sans-serif; color: #242824; padding: 24px; }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #141614; }
+      #yenmate-loading::after { border-color: #2F332F; border-top-color: #8DC4A8; }
+      .yenmate-noscript { color: #ECEDE8; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #yenmate-loading::after { animation-duration: 3s; }
+    }
+  </style>
+</head>
+<body>
+  <noscript>
+    <p class="yenmate-noscript">YenMate를 쓰려면 브라우저에서 JavaScript를 켜 주세요.</p>
+  </noscript>
+  <div id="yenmate-loading" role="progressbar" aria-label="YenMate"></div>
+  <!-- 서비스 워커(오프라인·새 버전 알림)와 로딩 표시. 인라인 스크립트를 쓰지 않아 CSP를 좁게 둘 수 있다. -->
+  <script src="pwa.js"></script>
+  <!-- Flutter 앱 시작. 설정은 web/flutter_bootstrap.js. -->
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

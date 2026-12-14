@@ -1,0 +1,94 @@
+# 검사·테스트를 거친 웹판(PWA)을 GitHub Pages에 올린다.
+#
+# - main에 push하면: 형식·정적 분석·테스트 → 웹 빌드 → Pages 배포(https://<사용자>.github.io/<저장소>/)
+# - 풀 리퀘스트: 검사·테스트·웹 빌드까지만(배포하지 않음)
+# - 서버 비밀값(API 키 등)은 쓰지 않는다. 환율 API(Frankfurter)는 키가 필요 없다.
+#
+# 처음 한 번 저장소 Settings → Pages → Build and deployment → Source를 "GitHub Actions"로 둬야 한다.
+# 외부 액션은 태그가 아니라 커밋 해시로 고정했다(태그가 바뀌어도 같은 코드가 돈다).
+name: Web (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  # 배포 중인 실행은 끊지 않는다. 풀 리퀘스트는 새 커밋이 오면 앞 실행을 멈춘다.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # 로컬에서 쓰는 버전과 같게 고정한다(빌드 재현성). 올릴 때는 pubspec.lock과 함께 확인한다.
+  FLUTTER_VERSION: 3.50.2
+
+jobs:
+  build:
+    name: 검사·테스트·웹 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: 소스 받기
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Flutter 설치
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 패키지 받기(pubspec.lock 그대로)
+        run: flutter pub get --enforce-lockfile
+
+      - name: 코드 형식
+        run: dart format -l 120 --output=none --set-exit-if-changed lib test tool
+
+      - name: 정적 분석
+        run: flutter analyze
+
+      - name: 테스트
+        run: flutter test
+
+      - name: Pages 경로 확인
+        id: pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: 웹 빌드(PWA)
+        # 프로젝트 사이트면 base_path가 /<저장소>, 사용자 사이트·자체 도메인이면 빈 값이다.
+        run: tool/build_web.sh "${BASE_PATH}/"
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+
+      - name: 빌드 결과 올리기
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: build/web
+
+  deploy:
+    name: GitHub Pages 배포
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 배포
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

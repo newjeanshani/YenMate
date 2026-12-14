@@ -1,0 +1,270 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/database.dart';
+import '../../data/ledger_repository.dart';
+import '../../domain/ledger.dart';
+import '../../domain/money.dart';
+import '../../i18n/i18n.dart';
+import '../format.dart';
+import '../../state/providers.dart';
+import '../theme.dart';
+import '../widgets/category_icons.dart';
+import '../widgets/common.dart';
+import '../widgets/fields.dart';
+import '../widgets/detail_pane.dart';
+
+/// 지갑·카드 목록(자산 → 부채). 사용 후 계정은 닫을 수 있지만 삭제하지 않는다.
+class WalletsPage extends ConsumerWidget {
+  const WalletsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final wallets = ref.watch(walletsProvider);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('지갑'))),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'wallet-fab',
+        onPressed: () => openPage<void>(context, (_) => const WalletFormPage()),
+        icon: const Icon(Icons.add),
+        label: Text(tr('지갑 추가')),
+      ),
+      body: AsyncBody<List<AccountBalance>>(
+        value: wallets,
+        builder: (all) {
+          if (all.isEmpty) {
+            return EmptyState(
+              icon: Icons.account_balance_wallet_outlined,
+              title: tr('아직 지갑이 없어요'),
+              body: tr('엔화 은행·현금 지갑을 먼저 만들어 주세요. 한국 계좌는 원화 지갑으로 넣으면 돼요.'),
+            );
+          }
+          final groups = <String, List<AccountBalance>>{
+            tr('바로 쓸 수 있는 엔화'): all.where((a) => a.type.liquid && a.currency == Currency.jpy).toList(),
+            tr('원화·외화 지갑'): all.where((a) => a.type.liquid && a.currency != Currency.jpy).toList(),
+            tr('보증금'): all.where((a) => a.type == AccountType.deposit).toList(),
+            tr('카드(낼 돈)'): all.where((a) => a.type == AccountType.card).toList(),
+          };
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, 96),
+            children: [
+              for (final g in groups.entries)
+                if (g.value.isNotEmpty) ...[
+                  SectionTitle(g.key),
+                  RowCard(
+                    children: [
+                      for (final (i, a) in g.value.indexed)
+                        RowItem(
+                          key: ValueKey('wallet-${a.name}'),
+                          leading: IconBadge(walletIcon(a.type), size: 36),
+                          title: a.name,
+                          subtitle: _subtitle(a),
+                          badges: [if (!a.active) StatusChip(tr('닫힘'), tone: Tone.off)],
+                          trailing: Money(a.balance, a.currency),
+                          onTap: () => _actions(context, ref, a),
+                          divider: i < g.value.length - 1,
+                        ),
+                    ],
+                  ),
+                ],
+              const SizedBox(height: Space.m),
+              Text(
+                tr(
+                  '보증금은 나중에 돌려받는 돈이라 전체 자산에는 넣지만, 지금 쓸 수 있는 돈에는 넣지 않아요. '
+                  '카드로 쓴 돈은 쓴 날 지출이 되고, 아직 안 낸 카드값은 결제일에 나가는 돈으로 재무계획에 들어가요.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  String _subtitle(AccountBalance a) {
+    final parts = [a.type.label, a.currency.code];
+    if (a.type == AccountType.card) {
+      parts.add(
+        a.cardPayDay == null ? tr('결제일 없음 · 재무계획에 안 넣어요') : tr('매월 {day} 결제', {'day': dayOfMonthLabel(a.cardPayDay!)}),
+      );
+    }
+    return parts.join(' · ');
+  }
+
+  Future<void> _actions(BuildContext context, WidgetRef ref, AccountBalance a) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (a.type == AccountType.card)
+              ListTile(
+                leading: const Icon(Icons.event_outlined),
+                title: Text(tr('결제일 바꾸기')),
+                onTap: () => Navigator.pop(context, 'payday'),
+              ),
+            if (a.active)
+              ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: Text(tr('지갑 닫기')),
+                subtitle: Text(tr('기록은 남고, 새 거래만 막아요')),
+                onTap: () => Navigator.pop(context, 'close'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || action == null) return;
+    final ledger = ref.read(ledgerRepoProvider);
+    if (action == 'close') {
+      if (a.balance != 0) {
+        showMessage(context, tr('잔액이 0일 때만 닫을 수 있어요'));
+        return;
+      }
+      await ledger.closeAccount(a.id);
+    } else if (action == 'payday') {
+      final day = await showDialog<int?>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text(tr('매월 결제일')),
+          children: [
+            SizedBox(
+              height: 320,
+              width: 280,
+              child: ListView(
+                children: [
+                  for (var d = 1; d <= 31; d++)
+                    ListTile(title: Text(dayOfMonthLabel(d)), onTap: () => Navigator.pop(context, d)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      if (day == null) return;
+      await ledger.setCardPayDay(a.id, day);
+    }
+    ref.read(dataVersionProvider.notifier).bump();
+  }
+}
+
+/// 지갑 개설: 이름 → 종류 → 통화 → 기초잔액(모르면 비워 둠).
+class WalletFormPage extends ConsumerStatefulWidget {
+  const WalletFormPage({super.key});
+
+  @override
+  ConsumerState<WalletFormPage> createState() => _WalletFormPageState();
+}
+
+class _WalletFormPageState extends ConsumerState<WalletFormPage> {
+  final _key = newId();
+  final _name = TextEditingController();
+  final _opening = TextEditingController();
+  AccountType _type = AccountType.bank;
+  Currency _currency = Currency.jpy;
+  int? _payDay;
+  String? _error;
+  String? _amountError;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _opening.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    var opening = 0;
+    if (_opening.text.trim().isNotEmpty) {
+      final parsed = parseAmountInput(_opening.text, _currency);
+      if (!parsed.isOk) return setState(() => _amountError = parsed.error);
+      opening = parsed.minor!;
+    }
+    setState(() {
+      _amountError = null;
+      _error = null;
+      _busy = true;
+    });
+    final name = _name.text.trim().isEmpty
+        ? (_currency == Currency.jpy ? tr('엔화 {type}', {'type': _type.label}) : tr('원화 {type}', {'type': _type.label}))
+        : _name.text;
+    final result = await ref
+        .read(ledgerRepoProvider)
+        .createWallet(
+          name: name,
+          type: _type,
+          currency: _currency,
+          openingMinor: opening,
+          cardPayDay: _type == AccountType.card ? _payDay : null,
+          key: _key,
+        );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    switch (result) {
+      case Posted():
+        ref.read(dataVersionProvider.notifier).bump();
+        Navigator.of(context).pop();
+        showMessage(context, tr('{name}{josa} 만들었어요', {'name': name, 'josa': josa(name, '을', '를')}));
+      case PostInvalid(:final message):
+        setState(() => _error = message);
+      case PostConflict(:final message):
+        setState(() => _error = message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isCard = _type == AccountType.card;
+    return FormScaffold(
+      title: tr('지갑 추가'),
+      bottom: SaveButton(label: tr('지갑 만들기'), busy: _busy, onPressed: _save),
+      children: [
+        TextField(
+          key: const ValueKey('wallet-name'),
+          controller: _name,
+          decoration: InputDecoration(labelText: tr('이름'), hintText: tr('예) 유초은행, 지갑 현금, 신한은행')),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final t in AccountType.values.where((t) => t.userCreatable))
+              ChoiceChip(label: Text(t.label), selected: _type == t, onSelected: (_) => setState(() => _type = t)),
+          ],
+        ),
+        SegmentedButton<Currency>(
+          segments: [
+            ButtonSegment(value: Currency.jpy, label: Text(tr('엔화 JPY'))),
+            ButtonSegment(value: Currency.krw, label: Text(tr('원화 KRW'))),
+          ],
+          selected: {_currency},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => setState(() => _currency = s.first),
+        ),
+        AmountField(
+          fieldKey: const ValueKey('wallet-opening'),
+          controller: _opening,
+          currency: _currency,
+          label: isCard ? tr('아직 안 낸 카드값(선택)') : tr('지금 잔액(선택)'),
+          errorText: _amountError,
+          helperText: tr('모르면 비워 두세요. 나중에 거래로 맞출 수 있어요. 앱은 예시 잔액을 미리 넣지 않아요.'),
+        ),
+        if (isCard)
+          Picker<int?>(
+            label: tr('매월 결제일'),
+            value: _payDay,
+            items: [(null, tr('모름')), for (var d = 1; d <= 31; d++) (d, dayOfMonthLabel(d))],
+            onChanged: (v) => setState(() => _payDay = v),
+            helperText: tr('결제일을 넣으면 아직 안 낸 카드값이 그날 나가는 돈으로 재무계획에 들어가요.'),
+          ),
+        if (_currency != Currency.jpy)
+          StatusNote(title: tr('원화 지갑은 엔화 예측과 따로 봐요'), body: tr('원화가 있어도 엔화로 바꾸기 전에는 일본에서 낼 수 있는 돈으로 계산하지 않아요.')),
+        if (_error != null) StatusNote(tone: Tone.warn, icon: Icons.error_outline, title: tr('만들지 못했어요'), body: _error),
+      ],
+    );
+  }
+}
