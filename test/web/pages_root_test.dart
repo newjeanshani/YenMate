@@ -24,8 +24,8 @@ void main() {
       expect(page, isNot(contains('<script')));
       expect(page, isNot(contains('http-equiv="refresh"')));
       final links = RegExp(r'href="([^"]*)"').allMatches(page).map((m) => m.group(1)!);
-      // 바깥 링크(GitHub 저장소)와 data: 아이콘만 둔다. 상대 주소가 있으면 앱 위치를 짐작하는 실마리가 된다.
-      expect(links, everyElement(anyOf(startsWith('https://github.com/'), startsWith('data:'))));
+      // data: 아이콘 말고는 링크를 두지 않는다. 상대 주소는 앱 위치를 짐작하는 실마리가 된다.
+      expect(links, everyElement(startsWith('data:')));
     }
   });
 
