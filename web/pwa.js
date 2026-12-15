@@ -33,10 +33,10 @@
       updateListeners.push(listener);
       if (updateReady) listener();
     },
-    // 기다리는 새 버전을 켜고 앱을 다시 연다.
+    // 기다리는 새 버전을 켜고 앱을 다시 연다. 그사이 새 버전이 이미 켜졌으면 다시 열기만 한다.
     applyUpdate: function () {
       updateRequested = true;
-      if (waitingWorker) {
+      if (waitingWorker && waitingWorker.state === 'installed') {
         waitingWorker.postMessage({ type: 'SKIP_WAITING' });
       } else {
         window.location.reload();
@@ -57,13 +57,22 @@
 
   if (!('serviceWorker' in navigator)) return;
 
-  var hadController = !!navigator.serviceWorker.controller;
+  // 이 앱의 서비스 워커 주소. 같은 사이트의 다른 경로에 남은 서비스 워커(예: 예전에 앱을 올렸던 사이트
+  // 맨 위의 것)가 이 화면을 잠깐 맡을 수 있으므로, '새 버전'인지는 이 주소의 서비스 워커로만 판단한다.
+  var ownWorkerUrl = new URL('sw.js', document.baseURI).href;
+  function isOwn(worker) {
+    return !!worker && worker.scriptURL === ownWorkerUrl;
+  }
+
+  // 지금 이 화면을 맡은 서비스 워커.
+  var controller = navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', function () {
-    if (!hadController) {
-      // 처음 설치한 서비스 워커가 이 화면을 맡았다. 다시 열 필요 없다.
-      hadController = true;
-      return;
-    }
+    var previous = controller;
+    controller = navigator.serviceWorker.controller;
+    // 이 앱의 한 버전이 맡던 화면을 이 앱의 다른 버전이 넘겨받았을 때만 버전이 바뀐 것이다.
+    // 처음 설치했을 때, 다른 경로의 서비스 워커에서 넘어왔을 때, 같은 서비스 워커를 다시 알릴 때는
+    // 화면이 이미 최신이므로 다시 열지도 알리지도 않는다.
+    if (!isOwn(previous) || !isOwn(controller) || previous === controller) return;
     if (updateRequested) {
       updateRequested = false;
       window.location.reload();
@@ -83,15 +92,25 @@
   });
 
   function watchForUpdates(registration) {
+    // [worker]가 이 화면을 맡은 이 앱의 다른 버전 뒤를 이으려고 기다릴 때만 '새 버전'으로 알린다.
+    // 처음 설치는 알리지 않는다. 브라우저가 상태를 늦게 알려 주어, 설치가 끝났다는 소식보다
+    // 그 서비스 워커가 이미 이 화면을 맡았다는 소식이 먼저 와도 알리지 않는다.
+    function announceIfWaiting(worker) {
+      var current = navigator.serviceWorker.controller;
+      var active = registration.active;
+      if (isOwn(current) && current !== worker && active && active !== worker) announceUpdate(worker);
+    }
+    // 처음 설치할 때는 등록이 끝난 직후와 updatefound 때 같은 서비스 워커가 두 번 들어오므로 한 번만 지켜본다.
+    var trackedWorker = null;
     function track(worker) {
-      if (!worker) return;
+      if (!worker || worker === trackedWorker) return;
+      trackedWorker = worker;
       worker.addEventListener('statechange', function () {
-        // 이미 이 화면을 맡은 서비스 워커가 있을 때만 '새 버전'이다(처음 설치는 알리지 않는다).
-        if (worker.state === 'installed' && navigator.serviceWorker.controller) announceUpdate(worker);
+        if (worker.state === 'installed') announceIfWaiting(worker);
       });
     }
 
-    if (registration.waiting && navigator.serviceWorker.controller) announceUpdate(registration.waiting);
+    if (registration.waiting) announceIfWaiting(registration.waiting);
     track(registration.installing);
     registration.addEventListener('updatefound', function () {
       track(registration.installing);

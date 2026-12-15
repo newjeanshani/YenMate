@@ -35,7 +35,7 @@ flutter run -d chrome --web-port 8080
 tool/build_web.sh
 ```
 
-- 이 스크립트는 `flutter build web --release --no-web-resources-cdn --base-href /`를 실행한 뒤 `tool/web_postbuild.py`로 쓰지 않는 엔진 파일을 빼고, 서비스 워커(`sw.js`)에 파일 목록과 SHA-256을 넣습니다. GitHub Pages용은 `tool/build_web.sh /YenMate/`처럼 경로를 줍니다(GitHub Actions가 자동으로 합니다).
+- 이 스크립트는 `flutter build web --release --no-web-resources-cdn --base-href /`를 실행한 뒤 `tool/web_postbuild.py`로 쓰지 않는 엔진 파일을 빼고, 서비스 워커(`sw.js`)에 파일 목록과 SHA-256을 넣습니다. GitHub Pages용은 `tool/build_web.sh /YenMate/<공유 경로>/`처럼 경로를 준 뒤 `tool/assemble_pages.py`로 사이트 맨 위의 안내 파일과 함께 묶습니다(GitHub Actions가 자동으로 합니다).
 - `flutter run`(개발 실행)에서는 서비스 워커가 아무것도 저장하지 않습니다. 오프라인 실행과 새 버전 안내는 이 방법으로 만든 빌드에서 확인합니다.
 - `--no-web-resources-cdn`을 붙이면 화면 엔진(CanvasKit)을 Google 서버에서 받지 않고 빌드 안에 넣습니다.
 - 글꼴(한글·일본어·이모지·기호)도 `web/fonts`에 들어 있어, 앱은 환율 API 말고는 바깥 서버에 요청하지 않습니다.
@@ -110,7 +110,7 @@ flutter test
 flutter analyze
 ```
 
-모두 296개이고, 네트워크를 쓰지 않습니다(환율은 고정 응답).
+모두 301개이고, 네트워크를 쓰지 않습니다(환율은 고정 응답).
 GitHub Actions도 push와 풀 리퀘스트마다 형식 검사(`dart format -l 120`), `flutter analyze`, `flutter test`를 돌립니다(`.github/workflows/web.yml`).
 화면 테스트는 화면을 옮길 때마다 두 가지를 함께 봅니다.
 
@@ -161,9 +161,11 @@ lib/
 tool/drift_worker.dart   웹용 SQLite 작업자 원본
 tool/build_web.sh        웹판(PWA) 빌드: flutter build web + 빌드 뒷정리. 로컬과 GitHub Actions가 같이 씀
 tool/web_postbuild.py    쓰지 않는 엔진 파일 빼기, 서비스 워커에 파일 목록·SHA-256 넣기, 404.html·.nojekyll 만들기
+tool/assemble_pages.py   GitHub Pages용 묶기: 사이트 맨 위(pages_root/)와 공유 경로의 앱. 맨 위 파일에 공유 경로가 없는지 확인
 tool/kdf_bench.dart      백업 암호화가 웹에서 걸리는 시간을 재는 페이지
 tool/app_icons.dart      앱 아이콘(딥그린 바탕에 흰 ¥) 원본. Android·iOS·웹 아이콘 파일을 모두 여기서 만든다
 tool/contrast_check.py   lib/ui/theme.dart 색표의 글자·조작 색 대비(WCAG) 검사. 색을 바꾸면 python3 tool/contrast_check.py
+pages_root/              GitHub Pages 사이트 맨 위 파일: 안내 화면(index.html), 404.html, 옛 서비스 워커 정리(sw.js)
 docs/design/             디자인 기준(DESIGN_SYSTEM.md), 개편 보고서(CHANGE_REPORT.md), 전후 사진
 docs/release/            배포 안내(SHARE.md: 설치 파일·웹 주소로 지인에게 나눠 주기, TESTFLIGHT.md: TestFlight)
 docs/                    README 밖의 문서(ARCHITECTURE·PRIVACY·DEPLOY·INSTALL·WEB_VS_APP·STATUS와 이 파일)
@@ -256,6 +258,12 @@ sqlite3 패키지를 올리면 iOS에서도 기록 저장을 확인합니다. iO
   - 그때 "바꾸기 전 기록은 기기 안에 한 부 남겨 뒀어요"가 잘못 떠서(미리 보기는 "웹에서는 남기지 못해요"라고 안내) 웹에서는 사본을 만들지 않게 고쳤고, 다시 복원하자 "복원했어요"만 떴습니다.
   - 거래 입력 화면이 열릴 때 "먼저 지갑이 필요해요"가 잠깐 보이던 것을 고친 뒤, 하나뿐인 지갑이 미리 골라진 채로 열리는 것을 봤습니다.
   - 그 밖에 눈여겨본 것: 백업 비밀번호 칸을 누르면 iOS가 "강력한 암호" 제안 창을 띄웁니다(닫고 직접 넣으면 됨). 파일 고르기를 누르면 iOS가 사진 보관함·사진 찍기·파일 선택 메뉴를 먼저 보여 줍니다. 시뮬레이터에서는 첫 번째 누르기가 가끔 먹히지 않았습니다.
+- 공유 링크 구조, 2026년 12월 15일. 로컬 서버에 GitHub Pages와 같은 구조(맨 위 안내 화면 + 공유 경로의 앱)로 띄워 iPhone 17 시뮬레이터 Safari로 열었습니다. 사이트 주소마다 저장소가 따로라서 `localhost`·`127.0.0.1`과 포트를 바꿔 가며 빈 상태에서 시작했습니다.
+  - 처음 오는 사람이 공유 링크를 열면 시작 화면이 뜨고 "새 버전이 준비됐어요"가 뜨지 않았습니다. 1.1.0의 `pwa.js`는 같은 상황에서 이 안내를 잘못 띄웠고(세 번 중 두 번), "지금 적용"을 눌러도 아무 일이 없었습니다. 시험용 기록을 넣은 판으로 보니, Safari가 서비스 워커의 '설치 끝'을 그 서비스 워커가 이미 화면을 맡은 뒤에 알렸습니다.
+  - 1.1.0을 맨 위 주소에서 쓰던 브라우저가 공유 링크를 바로 열어도 안내 없이 새 앱이 열렸고, 맨 위의 옛 서비스 워커와 옛 저장분은 지워지고 공유 링크의 것만 남았습니다. 그 뒤 맨 위 주소를 열면 안내 화면이 나왔습니다.
+  - 1.1.0을 쓰던 브라우저가 맨 위 주소를 먼저 열면 그때는 저장해 둔 옛 앱이 한 번 더 뜨고(열려 있던 화면이 곧바로 바뀌지는 않음), 다음에 열 때 안내 화면이 나왔습니다. 같은 브라우저에서 공유 링크를 열면 맨 위 주소에서 넣은 기록(잔액 320,000엔)이 그대로 보였습니다.
+  - 공유 링크 앱에 새 빌드를 올리면 "새 버전이 준비됐어요"가 뜨고, "지금 적용"을 누르면 새 버전으로 다시 열린 뒤 안내가 사라졌습니다. 지난 버전 저장분은 지워졌습니다.
+  - 공유 링크에서 홈 화면에 추가하기와, 이 구조를 실제 GitHub Pages에 올린 뒤의 확인은 아직 하지 않았습니다.
 - 웹(Claude 데스크톱 앱 안의 Chromium 창): 시작 → 홈, 다크 모드, 새로 고쳐도 기록 유지, 가계부 지출, 알바 근무처·근무 기록(최저임금보다 낮은 시급 경고 포함), 세금 기본 정보, 재무계획, 여행 모드와 여행 만들기, 1280×800 창의 두 칸 화면.
 - Android 15 에뮬레이터(API 35):
   - 설치·실행(앱 ID `app.yenmate`), 앱 목록과 시작 화면의 ¥ 아이콘, 자동 백업 꺼짐(설치된 앱 정보에 ALLOW_BACKUP 없음).
@@ -333,10 +341,10 @@ sqlite3 패키지를 올리면 iOS에서도 기록 저장을 확인합니다. iO
 - 일본어·영어 번역은 원어민 검토를 받지 않았습니다.
 - 시작할 때 자동으로 붙는 예정 이름(예: "학비")은 그때 언어로 저장돼, 나중에 언어를 바꿔도 그대로 남습니다.
 - 웹은 Claude 데스크톱 앱 안의 브라우저 창(Chromium)과 iPhone 17 시뮬레이터의 Safari·홈 화면 앱에서 확인했습니다. 실제 휴대폰 브라우저, Android Chrome, 데스크톱 Chrome·Edge·Firefox·Safari에서는 아직 열어 보지 않았습니다. GitHub Pages(HTTPS) 주소에서 확인한 결과는 `docs/STATUS.md`에 적습니다.
-  - Chromium 창은 서비스 워커를 등록하지 못해, 오프라인 실행과 새 버전 안내는 iPhone 시뮬레이터에서만 확인했습니다.
+  - Chromium 창은 로컬 서버에서는 서비스 워커를 등록하지 못해, 오프라인 실행과 새 버전 안내는 iPhone 시뮬레이터에서만 확인했습니다. 공개 주소(HTTPS)에서는 서비스 워커가 등록됐습니다(2026년 12월 14일).
   - 오프라인은 서버를 끈 상태로만 시험했습니다. 기기의 인터넷 연결 자체를 끈 상태(비행기 모드)는 해 보지 않았습니다.
   - iOS 15·16의 Safari는 CSP의 `'wasm-unsafe-eval'`을 모르는 것으로 알려져 있어 웹판이 열리지 않을 수 있습니다. 시뮬레이터가 없어 확인하지 못했습니다.
-  - Chromium 창에서는 공유 워커가 파일을 받지 못해, 탭 하나 전용 방식으로 열리고 "이 브라우저에서는 탭 하나로만 열어 주세요"가 뜹니다. 새로 고쳐도 기록은 남았습니다.
+  - Chromium 창에서 로컬 서버로 열면 공유 워커가 파일을 받지 못해, 탭 하나 전용 방식으로 열리고 "이 브라우저에서는 탭 하나로만 열어 주세요"가 뜹니다. 새로 고쳐도 기록은 남았습니다. 공개 주소(HTTPS)에서는 여러 탭이 나눠 쓰는 방식(sharedIndexedDb)으로 열렸습니다.
   - 서버가 COOP/COEP 헤더를 보내면 그 창에서는 OPFS 방식이 응답하지 않아, 도는 표시만 30초 보이다가 다른 방식으로 넘어갑니다.
   - 어느 방식도 안 되면 모든 화면 맨 위에 "이 브라우저에서는 기록이 저장되지 않아요"를 띄웁니다. 그 창에서 이 안내가 뜨는 것까지 확인했습니다.
   - 한 방식이 멈추면 새 작업자(worker)로 다시 확인한 뒤 다음 방식을 엽니다. 같은 작업자를 그대로 쓰면 다음 방식도 같이 멈춰, 쓸 수 있는 저장소를 두고 메모리에만 저장하던 문제가 있었습니다.

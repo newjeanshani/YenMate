@@ -2,13 +2,20 @@
 <html lang="ko">
 <head>
   <!--
-    앱이 놓인 경로. `flutter build web --base-href /YenMate/`처럼 빌드할 때 그 값으로 바뀐다
+    앱이 놓인 경로. `flutter build web --base-href /YenMate/<공유 경로>/`처럼 빌드할 때 그 값으로 바뀐다
     (tool/build_web.sh). 아래 상대 경로(manifest.json, pwa.js 등)는 모두 이 경로를 기준으로 찾는다.
   -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+
+  <!--
+    링크를 받은 사람만 쓰는 앱이라 검색엔진에 올리지 않는다(noindex). 다른 사이트로 가는 요청과 링크에는
+    이 페이지 주소를 싣지 않는다(no-referrer). 주소에 든 공유 경로가 바깥으로 새지 않게 하기 위해서다.
+  -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
 
   <!--
     이 페이지가 부를 수 있는 곳. 앱 파일은 같은 사이트에서만, 바깥은 환율 API(Frankfurter)만 연다.

@@ -5,8 +5,10 @@
    Flutter의 옛 서비스 워커).
 2. 서비스 워커(sw.js)에 앱 파일 목록과 SHA-256을 넣는다. 파일이 하나라도 바뀌면 버전이 바뀌어,
    설치된 앱이 새 버전을 받아 두고 화면에 알린다.
-3. GitHub Pages용 404.html(앱 첫 화면으로 보냄)과 .nojekyll을 만든다.
+3. 사이트 맨 위에 바로 올릴 때 쓰는 404.html(앱 첫 화면으로 보냄)과 .nojekyll을 만든다.
+   GitHub Pages에는 tool/assemble_pages.py가 이 둘을 빼고, pages_root/의 파일을 사이트 맨 위에 둔다.
 
+환경 변수 YENMATE_HIDE_BASE=1이면 base href를 출력하지 않는다(공유 경로를 로그에 남기지 않게).
 표준 라이브러리만 쓴다(macOS·Linux의 python3 3.8 이상).
 """
 
@@ -16,6 +18,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import shutil
 import sys
@@ -167,7 +170,8 @@ def main() -> None:
     core = sum(f["size"] for f in files if f["core"])
     lazy = sum(f["size"] for f in files if not f["core"])
     print(f"지운 파일: {', '.join(removed) if removed else '없음'}")
-    print(f"base href: {base}")
+    hidden = os.environ.get("YENMATE_HIDE_BASE") == "1"
+    print(f"base href: {'(공유 경로가 들어 있어 출력하지 않음)' if hidden else base}")
     print(f"서비스 워커 버전: {version}")
     print(f"파일 {len(files)}개: 설치 때 받는 것 {core / 1e6:.1f}MB, 쓸 때 받는 것 {lazy / 1e6:.1f}MB")
 

@@ -93,7 +93,7 @@ flowchart TD
 - 받은 파일은 SHA-256이 목록과 같을 때만 저장합니다. 그사이 서버에 새 버전이 올라가 내용이 다르면 저장하지 않고 서버가 준 그대로 넘깁니다. 새 파일과 옛 파일이 섞인 채 저장되는 일을 막기 위해서입니다.
 - 설치할 때 늘 필요한 파일(core, 약 10.7MB: 앱 코드, SQLite wasm, 한국어·일본어 글꼴, 아이콘 등)을 받습니다. 화면 엔진(CanvasKit, 브라우저에 따라 둘 중 하나)과 이모지·기호 글꼴처럼 쓸 때만 필요한 파일(약 17.1MB)은 실제로 쓴 것만 저장합니다. 처음 열 때 받는 양은 약 16~18MB입니다.
 - 새 버전을 설치할 때 내용이 같은 파일은 지난 버전 저장분에서 옮겨 오고, 바뀐 파일만 새로 받습니다.
-- 화면 이동 요청은 앱 첫 화면(`index.html`)만 저장분으로 답합니다. 없는 주소는 서버의 `404.html`이 앱 첫 화면으로 돌려보냅니다. 앱 안의 화면 이동은 주소의 `#` 뒤만 바꾸므로 새로 고쳐도 서버 오류가 나지 않습니다.
+- 화면 이동 요청은 앱 첫 화면(`index.html`)만 저장분으로 답합니다. 사이트 맨 위에 올린 빌드에서는 없는 주소를 서버의 `404.html`이 앱 첫 화면으로 돌려보냅니다. GitHub Pages의 공유 링크 구조에서는 앱 위치를 알려 주지 않도록 사이트 맨 위의 404 화면(`pages_root/404.html`)이 나옵니다. 앱 안의 화면 이동은 주소의 `#` 뒤만 바꾸므로 새로 고쳐도 서버 오류가 나지 않습니다.
 - 개발 실행(`flutter run`)처럼 `BUILD`가 비어 있으면 아무것도 저장하지 않고, 예전에 저장한 것도 지웁니다.
 
 ### 새 버전 흐름
@@ -118,6 +118,7 @@ sequenceDiagram
 
 - 새 버전은 저절로 켜지지 않습니다. 쓰던 입력이 날아가지 않게 "지금 적용"을 누르거나, 앱을 모두 닫았다 다시 열 때 켜집니다.
 - 다른 탭에서 새 버전을 켜면 이 탭은 저절로 다시 열지 않고 안내만 띄웁니다.
+- '새 버전'은 이 앱의 서비스 워커(같은 경로의 `sw.js`)끼리만 견줍니다. 처음 설치할 때나, 다른 경로(예: 1.1.0이 남긴 사이트 맨 위)의 서비스 워커에서 넘어올 때는 알리지 않습니다. Safari는 '설치 끝'을 그 서비스 워커가 이미 화면을 맡은 뒤에 알리기도 해서, 화면을 맡은 서비스 워커가 이 앱의 다른 버전일 때만 알립니다(1.1.0의 잘못된 안내를 고친 방식).
 
 ## 6. 빌드와 배포 과정
 
@@ -125,14 +126,16 @@ sequenceDiagram
 flowchart LR
   A["push to main"] --> B["dart format 검사"]
   B --> C["flutter analyze"]
-  C --> D["flutter test (296개)"]
-  D --> E["flutter build web --release<br/>--no-web-resources-cdn --base-href /YenMate/"]
-  E --> F["tool/web_postbuild.py<br/>안 쓰는 파일 빼기 · 목록·SHA-256 넣기<br/>404.html · .nojekyll"]
-  F --> G["upload-pages-artifact"]
-  G --> H["deploy-pages<br/>https://newjeanshani.github.io/YenMate/"]
+  C --> D["flutter test (301개)"]
+  D --> E["flutter build web --release<br/>--no-web-resources-cdn<br/>--base-href /YenMate/(공유 경로)/"]
+  E --> F["tool/web_postbuild.py<br/>안 쓰는 파일 빼기 · 목록·SHA-256 넣기"]
+  F --> F2["tool/assemble_pages.py<br/>맨 위: 안내 화면 · 404 · 옛 서비스 워커 정리<br/>(공유 경로)/: 앱"]
+  F2 --> G["upload-pages-artifact"]
+  G --> H["deploy-pages → 빌드 묶음 지우기<br/>https://newjeanshani.github.io/YenMate/"]
 ```
 
 - `tool/build_web.sh`가 E·F를 묶습니다. 로컬과 GitHub Actions가 같은 스크립트를 씁니다.
+- 공유 경로는 비밀값 `PAGES_APP_DIR`에서 받아 로그에서 가리고(`::add-mask::`), 빌드 출력에도 찍지 않습니다(`YENMATE_HIDE_BASE=1`). 맨 위 파일에 공유 경로가 들어가면 묶기가 멈춥니다. 배포가 끝나면 `github-pages` 빌드 묶음을 지웁니다. 풀 리퀘스트는 무작위 경로로 빌드만 합니다.
 - `--no-web-resources-cdn`: 화면 엔진(CanvasKit)을 Google CDN이 아니라 앱과 같은 곳에서 받습니다. 그래서 오프라인에서도 열리고, CSP를 같은 사이트로 좁힐 수 있습니다.
 - 빌드 뒷정리가 빼는 파일: 쓰지 않는 다른 렌더러(skwasm·wimp·webparagraph) 파일, 디버그 기호(`*.symbols`, `flutter.js.map`), `.last_build_id`, Flutter 기본 서비스 워커. 필수 파일이 빠지면 빌드를 실패로 끝냅니다.
 - 서비스 워커 목록에 든 파일은 51개입니다. 서버 코드와 비밀값이 없어 정적 호스팅이면 어디든 올릴 수 있습니다.
@@ -170,9 +173,10 @@ flowchart LR
 ### 비밀값과 공급망
 
 - API 키·토큰·서버 비밀값이 없습니다. 환율 API는 키가 필요 없습니다. `.gitignore`가 `.env*`, `*.keystore`, `*.jks`, `key.properties`, 빌드 결과와 설치 파일을 막습니다.
+- 공유 경로(`PAGES_APP_DIR`)는 앱의 비밀값이 아니라 '링크를 아는 사람만' 열게 하는 주소입니다. 저장소·로그·빌드 묶음에 남기지 않지만, 링크를 받은 사람은 누구나 알 수 있습니다(잠금 아님).
 - 패키지 버전은 `pubspec.lock`으로 고정하고, CI는 `flutter pub get --enforce-lockfile`로 잠금 파일과 다르면 실패합니다.
 - GitHub Actions의 외부 액션은 태그가 아니라 커밋 해시로 고정했습니다(태그가 바뀌어도 같은 코드가 돎).
-- 워크플로 권한은 최소로 뒀습니다. 빌드 작업은 `contents: read`, `pages: read`만, 배포 작업만 `pages: write`, `id-token: write`를 받습니다. 소스를 받을 때 `persist-credentials: false`로 토큰을 남기지 않습니다. 풀 리퀘스트는 빌드만 하고 배포하지 않습니다.
+- 워크플로 권한은 최소로 뒀습니다. 빌드 작업은 `contents: read`, `pages: read`만, 배포 작업만 `pages: write`, `id-token: write`와 빌드 묶음을 지울 `actions: write`를 받습니다. 소스를 받을 때 `persist-credentials: false`로 토큰을 남기지 않습니다. 풀 리퀘스트는 빌드만 하고 배포하지 않습니다.
 
 ### 백업 암호화
 
@@ -183,7 +187,7 @@ flowchart LR
 
 ## 8. 테스트와 CI
 
-- 테스트 296개: 도메인 계산(금액·환율·세금 표 경계·근무 한도·예측·상황 비교), 저장소(되돌리기·멱등 키·DB 제약·구조 올리기·환율 캐시·백업 변조), 화면 흐름(시작→홈, 입력, 언어 바꾸기, 넓은 화면, 접근성·글자 200%·대비), 웹 설정 파일(CSP·매니페스트·서비스 워커·빌드 목록), 번역 누락. 목록은 [DEVELOPMENT.md](DEVELOPMENT.md#2-테스트)에 있습니다.
+- 테스트 301개: 도메인 계산(금액·환율·세금 표 경계·근무 한도·예측·상황 비교), 저장소(되돌리기·멱등 키·DB 제약·구조 올리기·환율 캐시·백업 변조), 화면 흐름(시작→홈, 입력, 언어 바꾸기, 넓은 화면, 접근성·글자 200%·대비), 웹 설정 파일(CSP·매니페스트·서비스 워커·빌드 목록·공유 링크 구조), 번역 누락. 목록은 [DEVELOPMENT.md](DEVELOPMENT.md#2-테스트)에 있습니다.
 - 법규 규칙은 공식 자료의 표·예시에서 손으로 옮긴 기대값으로 테스트하고, 통과한 규칙만 켭니다.
 - GitHub Actions(`.github/workflows/web.yml`)가 push와 풀 리퀘스트마다 형식·분석·테스트·웹 빌드를 돌리고, `main`이면 배포까지 합니다.
 - 서비스 워커의 실제 동작(오프라인·새 버전)은 자동 테스트가 없고, iPhone 시뮬레이터에서 손으로 확인했습니다([STATUS.md](STATUS.md)).

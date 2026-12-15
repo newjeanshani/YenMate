@@ -1,10 +1,15 @@
 # 검사·테스트를 거친 웹판(PWA)을 GitHub Pages에 올린다.
 #
-# - main에 push하면: 형식·정적 분석·테스트 → 웹 빌드 → Pages 배포(https://<사용자>.github.io/<저장소>/)
+# - main에 push하면: 형식·정적 분석·테스트 → 웹 빌드 → Pages 배포
 # - 풀 리퀘스트: 검사·테스트·웹 빌드까지만(배포하지 않음)
-# - 서버 비밀값(API 키 등)은 쓰지 않는다. 환율 API(Frankfurter)는 키가 필요 없다.
+# - 앱은 링크를 받은 사람만 열도록 https://<사용자>.github.io/<저장소>/<공유 경로>/ 에만 둔다.
+#   저장소 주소 맨 위에는 안내 화면(pages_root/)만 있다. 공유 경로는 Actions 비밀값 PAGES_APP_DIR에만 있고
+#   (코드에 적지 않음), 로그에는 ***로 가려진다. 배포가 끝나면 빌드 묶음(아티팩트)도 지운다.
+# - API 키 같은 서버 비밀값은 없다. 환율 API(Frankfurter)는 키가 필요 없다.
 #
-# 처음 한 번 저장소 Settings → Pages → Build and deployment → Source를 "GitHub Actions"로 둬야 한다.
+# 처음 한 번:
+#   1) 저장소 Settings → Pages → Build and deployment → Source를 "GitHub Actions"로 둔다.
+#   2) Settings → Secrets and variables → Actions에 PAGES_APP_DIR(영어 소문자·숫자 16~64자)을 넣는다(docs/DEPLOY.md).
 # 외부 액션은 태그가 아니라 커밋 해시로 고정했다(태그가 바뀌어도 같은 코드가 돈다).
 name: Web (GitHub Pages)
 
@@ -64,17 +69,30 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - name: 웹 빌드(PWA)
+      - name: 웹 빌드(PWA)와 Pages 사이트 묶기
         # 프로젝트 사이트면 base_path가 /<저장소>, 사용자 사이트·자체 도메인이면 빈 값이다.
-        run: tool/build_web.sh "${BASE_PATH}/"
+        # 배포하지 않는 실행(풀 리퀘스트, main이 아닌 브랜치)은 공유 경로 대신 아무 값이나 만들어 빌드만 해 본다.
+        run: |
+          if [ "$DEPLOY" = true ]; then
+            app_dir="$PAGES_APP_DIR"
+          else
+            app_dir="$(python3 -c 'import secrets; print(secrets.token_hex(12))')"
+          fi
+          python3 tool/assemble_pages.py --app-dir "$app_dir" --check-only
+          echo "::add-mask::$app_dir"
+          YENMATE_HIDE_BASE=1 tool/build_web.sh "${BASE_PATH}/${app_dir}/"
+          python3 tool/assemble_pages.py build/web build/pages --app-dir "$app_dir"
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          PAGES_APP_DIR: ${{ secrets.PAGES_APP_DIR }}
+          DEPLOY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
       - name: 빌드 결과 올리기
-        if: github.event_name != 'pull_request'
+        # 배포할 때만 올린다. 올린 묶음은 배포 작업이 끝나면 지운다.
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: build/web
+          path: build/pages
 
   deploy:
     name: GitHub Pages 배포
@@ -85,10 +103,28 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      # 배포에 쓴 빌드 묶음(아티팩트)을 지우는 데만 쓴다.
+      actions: write
     environment:
       name: github-pages
+      # 사이트 맨 위 주소(안내 화면). 공유 경로는 여기에 나오지 않는다.
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: 배포
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: 배포에 쓴 빌드 묶음 지우기
+        # 공개 저장소의 아티팩트는 GitHub에 로그인한 누구나 받을 수 있고, 그 안에 공유 경로 폴더 이름이 보인다.
+        # 배포가 끝나면 필요 없으므로 바로 지운다. 배포가 실패해도 지운다(다시 하려면 Re-run all jobs).
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          ids="$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "github-pages") | .id')"
+          for id in $ids; do
+            gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+          done
+          echo "지운 빌드 묶음: $(echo "$ids" | grep -c . || true)개"

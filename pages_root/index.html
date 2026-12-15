@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <!--
+    GitHub Pages 사이트 맨 위(https://<사용자>.github.io/<저장소>/)에 두는 안내 화면.
+    앱은 여기가 아니라 공유 링크 경로(…/<저장소>/<공유 경로>/)에만 있다. 이 파일은 누구나 받아 볼 수 있으므로
+    공유 경로를 적거나 그쪽으로 보내지 않는다(tool/assemble_pages.py가 확인한다).
+  -->
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>YenMate</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23396653'/%3E%3Ctext x='32' y='45' font-family='Arial,sans-serif' font-size='38' font-weight='700' text-anchor='middle' fill='white'%3E%26%23165;%3C/text%3E%3C/svg%3E">
+  <style>
+    html, body { margin: 0; background: #F3F2EE; color: #242824; }
+    body { font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Noto Sans KR", "Hiragino Sans", "Apple SD Gothic Neo", sans-serif; }
+    main { box-sizing: border-box; max-width: 34rem; margin: 0 auto; padding: max(48px, env(safe-area-inset-top)) 24px 48px; }
+    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+    .mark { width: 48px; height: 48px; border-radius: 14px; background: #396653; color: #fff; display: grid; place-items: center; font-size: 26px; font-weight: 700; }
+    h1 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+    section { padding: 16px 0; border-top: 1px solid #E5E3DD; }
+    section p { margin: 0 0 6px; }
+    .note { color: #5C625C; font-size: 14px; }
+    a { color: #396653; }
+    @media (prefers-color-scheme: dark) {
+      html, body { background: #141614; color: #ECEDE8; }
+      section { border-top-color: #2F332F; }
+      .mark { background: #8DC4A8; color: #141614; }
+      .note { color: #A9AFA9; }
+      a { color: #8DC4A8; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <div class="mark" aria-hidden="true">¥</div>
+      <h1>YenMate</h1>
+    </div>
+    <section lang="ko">
+      <p><strong>공유받은 링크로만 열 수 있어요.</strong></p>
+      <p>이 주소에서는 앱을 열 수 없어요. 받은 링크를 다시 확인해 주세요.</p>
+      <p class="note">예전에 이 주소를 홈 화면에 추가했다면, 공유받은 링크로 다시 추가해 주세요.</p>
+    </section>
+    <section lang="ja">
+      <p><strong>共有されたリンクからのみ開けます。</strong></p>
+      <p>このアドレスではアプリを開けません。受け取ったリンクをもう一度ご確認ください。</p>
+      <p class="note">以前このアドレスをホーム画面に追加した場合は、共有されたリンクから追加し直してください。</p>
+    </section>
+    <section lang="en">
+      <p><strong>Open YenMate with the link you were given.</strong></p>
+      <p>The app isn't available at this address.</p>
+      <p class="note">If you added this address to your Home Screen before, add the shared link instead.</p>
+    </section>
+    <section>
+      <p class="note">소스 코드 · ソースコード · Source code: <a href="https://github.com/newjeanshani/YenMate">github.com/newjeanshani/YenMate</a></p>
+    </section>
+  </main>
+</body>
+</html>
