@@ -113,6 +113,11 @@ void main() {
 
     // 끄면 원래 계획만 남고, 지우면 처음 고르던 목록으로 돌아간다(되돌리기 가능).
     await tapAndSettle(tester, byKey('scenario-toggle-$id'));
+    // 비교표가 빠지면 결과 문장이 화면 위로 밀려날 수 있다(이 구역은 이제 날짜별 잔액 아래에 있다). 위로 올려 본다.
+    if (headline.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(headline, -300, scrollable: find.byType(Scrollable).hitTestable().first);
+      await tester.pumpAndSettle();
+    }
     expect(tester.widget<Text>(headline).data, '켠 조건이 없어요. 원래 계획 그대로예요.');
     expect(inside('plan-balance-chart', find.text('바꾼 계획')), findsNothing);
     await tapAndSettle(tester, byKey('scenario-remove-$id'));

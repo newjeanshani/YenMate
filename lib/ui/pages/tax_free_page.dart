@@ -11,6 +11,7 @@ import '../../domain/travel.dart';
 import '../../state/providers.dart';
 import '../format.dart';
 import '../i18n.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
@@ -26,41 +27,43 @@ class TaxFreePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final view = ref.watch(travelViewProvider);
     return SafeArea(
-      child: ListView(
-        key: const PageStorageKey('tax-free'),
-        padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-        children: [
-          PageHeader(title: tr('면세'), overline: view.value?.trip?.title ?? tr('여행 일정이 없어요')),
-          AsyncBody<TravelView>(
-            value: view,
-            builder: (v) => v.trip == null
-                ? StatusNote(
-                    icon: Icons.luggage_outlined,
-                    title: tr('여행 일정을 먼저 넣어 주세요'),
-                    body: tr('면세 기록은 여행별로 모아요.'),
-                    action: AppButton(
-                      label: tr('여행 만들기'),
-                      icon: Icons.add,
-                      onPressed: () => openPage<void>(context, (_) => const TripFormPage()),
-                    ),
-                  )
-                : _TaxFreeBody(view: v),
-          ),
-          SectionTitle(tr('면세 받는 법')),
-          const _HowTo(),
-          const SizedBox(height: Space.l),
-          Builder(
-            builder: (context) {
-              final rules = rulesIn(RuleArea.travel).toList();
-              return Disclosure(
-                key: const ValueKey('tax-free-rules'),
-                title: tr('계산 기준'),
-                subtitle: tr('어떤 규칙과 공식 자료로 계산했는지 볼 수 있어요'),
-                children: [for (final (i, rule) in rules.indexed) RuleRow(rule, divider: i < rules.length - 1)],
-              );
-            },
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, frame) => ListView(
+          key: const PageStorageKey('tax-free'),
+          padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+          children: [
+            PageHeader(title: tr('면세'), overline: view.value?.trip?.title ?? tr('여행 일정이 없어요')),
+            AsyncBody<TravelView>(
+              value: view,
+              builder: (v) => v.trip == null
+                  ? StatusNote(
+                      icon: Icons.luggage_outlined,
+                      title: tr('여행 일정을 먼저 넣어 주세요'),
+                      body: tr('면세 기록은 여행별로 모아요.'),
+                      action: AppButton(
+                        label: tr('여행 만들기'),
+                        icon: Icons.add,
+                        onPressed: () => openPage<void>(context, (_) => const TripFormPage()),
+                      ),
+                    )
+                  : _TaxFreeBody(view: v),
+            ),
+            SectionTitle(tr('면세 받는 법')),
+            const _HowTo(),
+            const SizedBox(height: Space.l),
+            Builder(
+              builder: (context) {
+                final rules = rulesIn(RuleArea.travel).toList();
+                return Disclosure(
+                  key: const ValueKey('tax-free-rules'),
+                  title: tr('계산 기준'),
+                  subtitle: tr('어떤 규칙과 공식 자료로 계산했는지 볼 수 있어요'),
+                  children: [for (final (i, rule) in rules.indexed) RuleRow(rule, divider: i < rules.length - 1)],
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -160,35 +163,37 @@ class _GroupRow extends ConsumerWidget {
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.l),
-          children: [
-            Text(group.store, style: Theme.of(sheet).textTheme.titleLarge),
-            const SizedBox(height: Space.s),
-            for (final p in group.items)
-              RowItem(
-                title: formatMoney(p.priceWithTax, Currency.jpy),
-                subtitle: tr('{rate}% · 세금 {tax}{memo}', {
-                  'rate': p.rate.percent,
-                  'tax': formatMoney(p.tax, Currency.jpy),
-                  'memo': p.memo.isEmpty ? '' : ' · ${p.memo}',
-                }),
-                trailing: IconButton(
-                  key: ValueKey('taxfree-delete-${p.id}'),
-                  tooltip: tr('지우기'),
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () async {
-                    await ref.read(tripRepoProvider).deleteTaxFreePurchase(p.id);
-                    ref.read(dataVersionProvider.notifier).bump();
-                    if (sheet.mounted) Navigator.of(sheet).pop();
-                    if (context.mounted) {
-                      showMessage(context, tr('면세 기록을 지웠어요. 가계부 지출은 가계부에서 따로 취소해요.'));
-                    }
-                  },
+        child: LayoutBuilder(
+          builder: (context, frame) => ListView(
+            shrinkWrap: true,
+            padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.l),
+            children: [
+              Text(group.store, style: Theme.of(sheet).textTheme.titleLarge),
+              const SizedBox(height: Space.s),
+              for (final p in group.items)
+                RowItem(
+                  title: formatMoney(p.priceWithTax, Currency.jpy),
+                  subtitle: tr('{rate}% · 세금 {tax}{memo}', {
+                    'rate': p.rate.percent,
+                    'tax': formatMoney(p.tax, Currency.jpy),
+                    'memo': p.memo.isEmpty ? '' : ' · ${p.memo}',
+                  }),
+                  trailing: IconButton(
+                    key: ValueKey('taxfree-delete-${p.id}'),
+                    tooltip: tr('지우기'),
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      await ref.read(tripRepoProvider).deleteTaxFreePurchase(p.id);
+                      ref.read(dataVersionProvider.notifier).bump();
+                      if (sheet.mounted) Navigator.of(sheet).pop();
+                      if (context.mounted) {
+                        showMessage(context, tr('면세 기록을 지웠어요. 가계부 지출은 가계부에서 따로 취소해요.'));
+                      }
+                    },
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

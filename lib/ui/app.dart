@@ -8,6 +8,7 @@ import '../data/settings_repository.dart';
 import '../domain/money.dart';
 import '../state/providers.dart';
 import 'i18n.dart';
+import 'layout.dart';
 import 'pages/fx_page.dart';
 import 'pages/home_page.dart';
 import 'pages/ledger_page.dart';
@@ -240,7 +241,9 @@ class _MainShellState extends ConsumerState<MainShell> {
         ),
         // 좁은 창에서 넓을 때 열어 둔 화면이 탭을 덮고 있으면, + 버튼이 그 화면을 가리지 않게 숨긴다.
         floatingActionButton: !wide && paneOpen ? null : _fabFor(tabs[index].id),
-        floatingActionButtonLocation: wide ? ListEndFabLocation(listColumnWidth(width)) : null,
+        floatingActionButtonLocation: wide && paneOpen
+            ? ListEndFabLocation(listColumnWidth(width))
+            : const FrameEndFabLocation(Frame.body),
         bottomNavigationBar: YenNavBar(
           tabs: tabs,
           index: index,
@@ -251,7 +254,8 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 }
 
-/// 아래 메뉴. 선택된 탭은 채운 아이콘 + 녹색 굵은 글자(색만으로 구분하지 않는다).
+/// 아래 메뉴. 선택된 탭은 채운 아이콘 + 파란 굵은 글자(색만으로 구분하지 않는다).
+/// 넓은 창에서도 탭 하나가 180을 넘지 않게 가운데로 모아 본문 폭과 어긋나지 않게 한다.
 class YenNavBar extends StatelessWidget {
   const YenNavBar({super.key, required this.tabs, required this.index, required this.onSelect});
 
@@ -272,57 +276,63 @@ class YenNavBar extends StatelessWidget {
         ),
         child: SafeArea(
           top: false,
-          child: Row(
-            children: [
-              for (var i = 0; i < tabs.length; i++)
-                Expanded(
-                  // 안쪽 InkWell은 화면 읽기에서 가리므로 누르기 동작을 여기서 따로 준다.
-                  child: Semantics(
-                    container: true,
-                    button: true,
-                    selected: i == index,
-                    label: tabs[i].label,
-                    onTap: () => onSelect(i),
-                    child: ExcludeSemantics(
-                      child: InkWell(
-                        key: ValueKey('tab-${tabs[i].id}'),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 180.0 * tabs.length),
+              child: Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    Expanded(
+                      // 안쪽 InkWell은 화면 읽기에서 가리므로 누르기 동작을 여기서 따로 준다.
+                      child: Semantics(
+                        container: true,
+                        button: true,
+                        selected: i == index,
+                        label: tabs[i].label,
                         onTap: () => onSelect(i),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 58),
-                          padding: const EdgeInsets.only(top: 8, bottom: 6),
-                          child: Column(
-                            // 탭 막대가 화면 높이를 차지하지 않도록 내용 높이만 쓴다.
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                i == index ? tabs[i].selectedIcon : tabs[i].icon,
-                                color: i == index ? c.brand : c.subInk,
-                                size: 24,
-                              ),
-                              const SizedBox(height: 4),
-                              // 글자를 크게 키워도 '재무…'처럼 잘리지 않게, 칸이 모자라면 그만큼만 줄인다.
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  tabs[i].label,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.2,
+                        child: ExcludeSemantics(
+                          child: InkWell(
+                            key: ValueKey('tab-${tabs[i].id}'),
+                            onTap: () => onSelect(i),
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 56),
+                              padding: const EdgeInsets.only(top: 8, bottom: 6),
+                              child: Column(
+                                // 탭 막대가 화면 높이를 차지하지 않도록 내용 높이만 쓴다.
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    i == index ? tabs[i].selectedIcon : tabs[i].icon,
                                     color: i == index ? c.brand : c.subInk,
-                                    fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
+                                    size: 24,
                                   ),
-                                ),
+                                  const SizedBox(height: 4),
+                                  // 글자를 크게 키워도 '재무…'처럼 잘리지 않게, 칸이 모자라면 그만큼만 줄인다.
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      tabs[i].label,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        height: 1.2,
+                                        color: i == index ? c.brand : c.subInk,
+                                        fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),

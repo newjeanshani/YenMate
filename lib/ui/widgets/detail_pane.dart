@@ -1,11 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
-import '../../i18n/i18n.dart';
-import '../theme.dart';
+import '../layout.dart';
 
-/// 넓은 창(태블릿 가로, 큰 브라우저 창)이면 탭 화면을 왼쪽에, 거기서 연 화면을 오른쪽 칸에 둔다.
+/// 넓은 창(폭 960 이상, 큰 브라우저 창·태블릿 가로)이면 탭에서 연 화면을 오른쪽 칸에 둔다.
+/// 연 화면이 없으면 칸을 만들지 않고 탭 화면이 가운데 폭을 다 쓴다(빈 상세 칸을 보이지 않는다).
 /// 높이가 낮으면(휴대폰 가로) 두 칸이 답답해 한 열로 둔다.
-bool isWideLayout(Size size) => size.width >= 840 && size.height >= 500;
+bool isWideLayout(Size size) => size.width >= Frame.twoColumns && size.height >= 500;
 
 /// 넓은 창에서 왼쪽 목록 칸의 폭.
 double listColumnWidth(double windowWidth) => (windowWidth * 0.4).clamp(360.0, 480.0);
@@ -32,9 +34,10 @@ Future<T?> openPage<T>(BuildContext context, WidgetBuilder builder) {
   return pane.pushAndRemoveUntil(route, (r) => r.isFirst);
 }
 
-/// 탭 하나의 자리: 왼쪽(또는 전체)에 탭 화면, 오른쪽에 상세 칸.
+/// 탭 하나의 자리: 탭 화면, 그리고 거기서 연 화면의 칸.
+/// - 넓은 창: 연 화면이 있으면 왼쪽에 탭 화면, 오른쪽에 연 화면. 없으면 탭 화면만.
+/// - 좁은 창: 연 화면이 탭 화면을 덮는다.
 /// 넓은 창과 좁은 창의 위젯 구조를 같게 두어, 창 크기가 바뀌어도 입력 중인 내용과 스크롤이 남는다.
-/// 넓은 창에서 열어 둔 화면은 좁아지면 탭 화면을 덮어 보여 준다.
 class TabSlot extends StatelessWidget {
   const TabSlot({
     super.key,
@@ -58,7 +61,7 @@ class TabSlot extends StatelessWidget {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final split = wide ? listColumnWidth(constraints.maxWidth) : constraints.maxWidth;
+        final split = wide && paneOpen ? listColumnWidth(constraints.maxWidth) : constraints.maxWidth;
         return Stack(
           children: [
             PositionedDirectional(
@@ -68,29 +71,29 @@ class TabSlot extends StatelessWidget {
               width: split,
               child: MediaQuery.removePadding(
                 context: context,
-                removeLeft: wide && rtl,
-                removeRight: wide && !rtl,
+                removeLeft: wide && paneOpen && rtl,
+                removeRight: wide && paneOpen && !rtl,
                 child: child,
               ),
             ),
             PositionedDirectional(
-              start: wide ? split : 0,
+              start: wide && paneOpen ? split : 0,
               top: 0,
               bottom: 0,
               end: 0,
               child: Offstage(
-                offstage: !wide && !paneOpen,
+                offstage: !paneOpen,
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
                   decoration: BoxDecoration(
-                    border: wide
+                    border: wide && paneOpen
                         ? BorderDirectional(start: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))
                         : null,
                   ),
                   child: MediaQuery.removePadding(
                     context: context,
-                    removeLeft: wide && !rtl,
-                    removeRight: wide && rtl,
+                    removeLeft: wide && paneOpen && !rtl,
+                    removeRight: wide && paneOpen && rtl,
                     child: NavigatorPopHandler<Object?>(
                       enabled: active,
                       // 안 보이는 탭의 칸까지 같이 닫히지 않게 지금 탭일 때만 닫는다.
@@ -120,36 +123,13 @@ class TabSlot extends StatelessWidget {
   }
 }
 
-/// 오른쪽 칸에 아직 아무것도 열지 않았을 때.
+/// 오른쪽 칸의 바닥 화면. 칸은 그 위에 화면을 열었을 때만 보이므로 아무것도 그리지 않는다.
 class PanePlaceholder extends StatelessWidget {
   const PanePlaceholder({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.onSurfaceVariant;
-    return Material(
-      color: theme.scaffoldBackgroundColor,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(Space.l),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(child: Icon(Icons.touch_app_outlined, size: 32, color: color)),
-              const SizedBox(height: Space.s),
-              Text(
-                tr('왼쪽에서 고르면 여기에 자세히 보여요'),
-                key: const ValueKey('pane-placeholder'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge?.copyWith(color: color),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      ColoredBox(key: const ValueKey('pane-placeholder'), color: Theme.of(context).scaffoldBackgroundColor);
 }
 
 /// 넓은 창의 + 버튼 자리: 왼쪽 목록 칸의 아래 끝. 오른쪽 칸에 연 입력 화면을 가리지 않는다.
@@ -170,4 +150,27 @@ class ListEndFabLocation extends StandardFabLocation with FabFloatOffsetY {
 
   @override
   int get hashCode => listWidth.hashCode;
+}
+
+/// 가운데 둔 본문의 오른쪽 끝에 + 버튼을 둔다(넓은 창에서 버튼이 본문과 멀리 떨어지지 않게).
+class FrameEndFabLocation extends StandardFabLocation with FabFloatOffsetY {
+  const FrameEndFabLocation(this.maxWidth);
+
+  final double maxWidth;
+
+  @override
+  double getOffsetX(ScaffoldPrelayoutGeometry geometry, double adjustment) {
+    final width = geometry.scaffoldSize.width;
+    final inset = (width - math.min(maxWidth, width)) / 2;
+    return switch (geometry.textDirection) {
+      TextDirection.ltr => width - inset - kFloatingActionButtonMargin - geometry.floatingActionButtonSize.width,
+      TextDirection.rtl => inset + kFloatingActionButtonMargin,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) => other is FrameEndFabLocation && other.maxWidth == maxWidth;
+
+  @override
+  int get hashCode => maxWidth.hashCode;
 }

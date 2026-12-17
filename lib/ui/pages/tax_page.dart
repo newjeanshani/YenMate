@@ -10,6 +10,7 @@ import '../../state/providers.dart';
 import '../../state/tax_overview.dart';
 import '../format.dart';
 import '../i18n.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_pane.dart';
@@ -33,93 +34,97 @@ class TaxPage extends ConsumerWidget {
       appBar: AppBar(title: Text(tr('세금·보험'))),
       body: AsyncBody<TaxOverview>(
         value: overview,
-        builder: (o) => ListView(
-          key: const PageStorageKey('tax'),
-          padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: Space.sm),
-              child: Text(
-                tr('{year}년분 · 2026년 12월 6일 자료 기준', {'year': o.year}),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            _YearSwitch(year: o.year),
-            const SizedBox(height: Space.m),
-            _Hero(o),
-            if (o.slips.hasOtsu) ...[
-              const SizedBox(height: Space.m),
-              StatusNote(
-                tone: Tone.warn,
-                icon: Icons.assignment_late_outlined,
-                title: tr('乙 명세서가 있어요'),
-                body: tr(
-                  '둘째 직장 급여는 회사 연말정산에 들어가지 않아요. '
-                  '다음 해 3월 15일까지 확정신고를 해야 할 수 있어요.',
+        builder: (o) => LayoutBuilder(
+          builder: (context, frame) => ListView(
+            key: const PageStorageKey('tax'),
+            padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.sm),
+                child: Text(
+                  tr('{year}년분 · 2026년 12월 6일 자료 기준', {'year': o.year}),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
+              _YearSwitch(year: o.year),
+              const SizedBox(height: Space.m),
+              _Hero(o),
+              if (o.slips.hasOtsu) ...[
+                const SizedBox(height: Space.m),
+                StatusNote(
+                  tone: Tone.warn,
+                  icon: Icons.assignment_late_outlined,
+                  title: tr('乙 명세서가 있어요'),
+                  body: tr(
+                    '둘째 직장 급여는 회사 연말정산에 들어가지 않아요. '
+                    '다음 해 3월 15일까지 확정신고를 해야 할 수 있어요.',
+                  ),
+                ),
+              ],
+              const SizedBox(height: Space.m),
+              RowCard(children: [_SettingsRow(o.settings)]),
+              SectionTitle(
+                tr('{year}년 급여명세서', {'year': o.year}),
+                trailing: TextButton.icon(
+                  key: const ValueKey('add-payslip'),
+                  onPressed: () => openPage<void>(context, (_) => PayslipFormPage(year: o.year)),
+                  icon: const Icon(Icons.add),
+                  label: Text(tr('명세서'), semanticsLabel: tr('급여명세서 추가')),
+                ),
+              ),
+              if (o.checks.isEmpty)
+                EmptyState(
+                  dense: true,
+                  icon: Icons.receipt_long_outlined,
+                  title: tr('아직 넣은 명세서가 없어요'),
+                  body: tr('명세서에 있는 지급 총액, 사회보험료, 소득세 세 숫자만 있으면 돼요.'),
+                )
+              else
+                RowCard(
+                  children: [for (final (i, c) in o.checks.indexed) _SlipRow(c, divider: i < o.checks.length - 1)],
+                ),
+              // 어떻게 계산했는지는 접어 두고, 궁금할 때 펼친다.
+              if (o.yearEnd.estimate case final e? when o.checks.isNotEmpty) ...[
+                const SizedBox(height: Space.sm),
+                _Breakdown(e),
+              ],
+              _ResidentTaxSection(o),
+              _NhiSection(o),
+              _PensionSection(o),
+              SectionTitle(tr('한국에서 오는 돈')),
+              StatusNote(
+                icon: Icons.public,
+                title: tr('알바 급여는 조세조약으로 면제되지 않아요'),
+                body: tr(
+                  '한일 조세조약 제20조는 생활비·학비로 일본 밖에서 보내 오는 돈에만 해당해요. '
+                  '일본 회사가 주는 급여는 일반 규칙대로 세금이 붙어요. 앱은 조약 면제를 자동으로 넣지 않아요.',
+                ),
+              ),
+              const SizedBox(height: Space.l),
+              Builder(
+                builder: (context) {
+                  final rules = [
+                    for (final area in [RuleArea.tax, RuleArea.insurance]) ...rulesIn(area),
+                  ];
+                  return Disclosure(
+                    key: const ValueKey('tax-rules'),
+                    toggleKey: const ValueKey('tax-rules-toggle'),
+                    title: tr('계산 기준'),
+                    subtitle: tr('어떤 규칙과 공식 자료로 계산했는지 볼 수 있어요'),
+                    children: [for (final (i, rule) in rules.indexed) RuleRow(rule, divider: i < rules.length - 1)],
+                  );
+                },
+              ),
+              const SizedBox(height: Space.m),
+              Text(
+                tr(
+                  '국세청·구청·일본연금기구 자료를 2026년 12월 6일에 직접 대조했어요. 세무사 검토는 받지 않았어요. '
+                  '실제로 낼 금액은 원천징수표와 고지서가 기준이에요.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
-            const SizedBox(height: Space.m),
-            RowCard(children: [_SettingsRow(o.settings)]),
-            SectionTitle(
-              tr('{year}년 급여명세서', {'year': o.year}),
-              trailing: TextButton.icon(
-                key: const ValueKey('add-payslip'),
-                onPressed: () => openPage<void>(context, (_) => PayslipFormPage(year: o.year)),
-                icon: const Icon(Icons.add),
-                label: Text(tr('명세서'), semanticsLabel: tr('급여명세서 추가')),
-              ),
-            ),
-            if (o.checks.isEmpty)
-              EmptyState(
-                dense: true,
-                icon: Icons.receipt_long_outlined,
-                title: tr('아직 넣은 명세서가 없어요'),
-                body: tr('명세서에 있는 지급 총액, 사회보험료, 소득세 세 숫자만 있으면 돼요.'),
-              )
-            else
-              RowCard(children: [for (final (i, c) in o.checks.indexed) _SlipRow(c, divider: i < o.checks.length - 1)]),
-            // 어떻게 계산했는지는 접어 두고, 궁금할 때 펼친다.
-            if (o.yearEnd.estimate case final e? when o.checks.isNotEmpty) ...[
-              const SizedBox(height: Space.sm),
-              _Breakdown(e),
-            ],
-            _ResidentTaxSection(o),
-            _NhiSection(o),
-            _PensionSection(o),
-            SectionTitle(tr('한국에서 오는 돈')),
-            StatusNote(
-              icon: Icons.public,
-              title: tr('알바 급여는 조세조약으로 면제되지 않아요'),
-              body: tr(
-                '한일 조세조약 제20조는 생활비·학비로 일본 밖에서 보내 오는 돈에만 해당해요. '
-                '일본 회사가 주는 급여는 일반 규칙대로 세금이 붙어요. 앱은 조약 면제를 자동으로 넣지 않아요.',
-              ),
-            ),
-            const SizedBox(height: Space.l),
-            Builder(
-              builder: (context) {
-                final rules = [
-                  for (final area in [RuleArea.tax, RuleArea.insurance]) ...rulesIn(area),
-                ];
-                return Disclosure(
-                  key: const ValueKey('tax-rules'),
-                  toggleKey: const ValueKey('tax-rules-toggle'),
-                  title: tr('계산 기준'),
-                  subtitle: tr('어떤 규칙과 공식 자료로 계산했는지 볼 수 있어요'),
-                  children: [for (final (i, rule) in rules.indexed) RuleRow(rule, divider: i < rules.length - 1)],
-                );
-              },
-            ),
-            const SizedBox(height: Space.m),
-            Text(
-              tr(
-                '국세청·구청·일본연금기구 자료를 2026년 12월 6일에 직접 대조했어요. 세무사 검토는 받지 않았어요. '
-                '실제로 낼 금액은 원천징수표와 고지서가 기준이에요.',
-              ),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+          ),
         ),
       ),
     );

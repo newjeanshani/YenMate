@@ -1,4 +1,5 @@
-// 넓은 창(태블릿 가로, 큰 브라우저 창): 왼쪽은 탭 화면, 오른쪽은 거기서 연 화면.
+// 넓은 창(태블릿 가로, 큰 브라우저 창): 연 화면이 있을 때만 왼쪽은 탭 화면, 오른쪽은 거기서 연 화면.
+// 연 화면이 없으면 빈 오른쪽 칸을 두지 않고 탭 화면이 창 전체를 쓴다(내용은 가운데 최대 폭).
 // 좁은 창(휴대폰)은 다른 화면 테스트가 모두 그대로 확인한다.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,7 +17,6 @@ import 'package:yenmate/ui/widgets/detail_pane.dart';
 import '../support/app_driver.dart';
 import '../support/harness.dart';
 
-const placeholder = '왼쪽에서 고르면 여기에 자세히 보여요';
 const tablet = Size(1280, 800);
 const phone = Size(390, 844);
 
@@ -29,6 +29,13 @@ String amountText(WidgetTester tester) => tester
     .widget<EditableText>(find.descendant(of: byKey('entry-amount'), matching: find.byType(EditableText)))
     .controller
     .text;
+
+/// 오른쪽 칸이 닫혀 있으면 탭 화면이 창 전체 폭을 쓴다.
+void expectFullWidth(WidgetTester tester, Type page, {String? reason}) => expect(
+  tester.getSize(find.byType(page)).width,
+  tester.view.physicalSize.width / tester.view.devicePixelRatio,
+  reason: reason,
+);
 
 Future<void> startHome(WidgetTester tester) async {
   final db = openMemoryDb();
@@ -52,13 +59,13 @@ void main() {
 
   testWidgets('홈에서 연 지갑은 오른쪽에 열리고 홈은 왼쪽에 남는다. 왼쪽에서 다른 걸 고르면 칸을 바꾼다', (tester) async {
     await startHome(tester);
-    expect(find.text(placeholder), findsOneWidget);
+    expectFullWidth(tester, HomePage, reason: '연 화면이 없으면 빈 오른쪽 칸을 두지 않는다');
+    expect(find.text('왼쪽에서 고르면 여기에 자세히 보여요'), findsNothing);
 
-    // 홈 맨 위 '쓸 수 있는 돈' 카드를 누르면 지갑이 열린다.
+    // 홈 맨 위 '지금 쓸 수 있는 돈'을 누르면 지갑이 열린다.
     await tapAndSettle(tester, byKey('home-available'));
     expect(find.byType(WalletsPage), findsOneWidget);
     expect(find.byType(HomePage), findsOneWidget, reason: '홈이 가려지지 않는다');
-    expect(find.text(placeholder), findsNothing);
     expect(tester.getTopLeft(find.byType(WalletsPage)).dx, 480);
     expect(tester.getTopRight(find.byType(HomePage)).dx, 480);
 
@@ -68,29 +75,32 @@ void main() {
 
     await tapAndSettle(tester, find.byType(BackButton));
     expect(find.byType(FxPage), findsNothing);
-    expect(find.text(placeholder), findsOneWidget, reason: '닫으면 빈 칸으로');
+    expectFullWidth(tester, HomePage, reason: '닫으면 홈이 다시 창 전체를 쓴다');
   });
 
   testWidgets('가계부 + 버튼은 왼쪽 칸 아래에 있고, 탭마다 열어 둔 화면이 남으며, 기기 뒤로 가기는 그 칸을 닫는다', (tester) async {
     await startHome(tester);
     await tapAndSettle(tester, byKey('tab-가계부'));
-    expect(tester.getRect(byKey('add-entry')).right, lessThanOrEqualTo(480), reason: '오른쪽 입력 화면을 가리지 않는다');
+    // 칸을 나누기 전: + 버튼은 가운데 놓인 목록의 오른쪽 아래.
+    final frameRight = (tablet.width + 640) / 2;
+    expect(tester.getRect(byKey('add-entry')).right, lessThanOrEqualTo(frameRight));
+    expect(tester.getRect(byKey('add-entry')).right, greaterThan(frameRight - 120));
 
     await tapAndSettle(tester, byKey('add-entry'));
     expect(find.byType(EntryFormPage), findsOneWidget);
     expect(find.byType(LedgerPage), findsOneWidget);
+    expect(tester.getRect(byKey('add-entry')).right, lessThanOrEqualTo(480), reason: '오른쪽 입력 화면을 가리지 않는다');
 
     await tapAndSettle(tester, byKey('tab-홈'));
     expect(find.byType(EntryFormPage), findsNothing);
-    expect(find.text(placeholder), findsOneWidget);
+    expectFullWidth(tester, HomePage);
     await tapAndSettle(tester, byKey('tab-가계부'));
     expect(find.byType(EntryFormPage), findsOneWidget, reason: '가계부 탭에 열어 둔 입력 화면');
 
     expect(await tester.binding.handlePopRoute(), isTrue, reason: '앱이 닫히지 않고 칸을 닫는다');
     await tester.pumpAndSettle();
     expect(find.byType(EntryFormPage), findsNothing);
-    expect(find.text(placeholder), findsOneWidget);
-    expect(find.byType(LedgerPage), findsOneWidget);
+    expectFullWidth(tester, LedgerPage);
   });
 
   testWidgets('오른쪽 칸에서 저장하면 그 칸만 닫히고 왼쪽 목록에 바로 보인다', (tester) async {
@@ -101,9 +111,9 @@ void main() {
     await tester.enterText(byKey('entry-amount'), '3000');
     await tester.pumpAndSettle();
     await tapAndSettle(tester, byKey('entry-save'));
-    expect(find.text('지출을 저장했어요'), findsOneWidget);
+    expect(find.text('식비 3,000엔을 기록했어요'), findsOneWidget);
     expect(find.byType(EntryFormPage), findsNothing);
-    expect(find.text(placeholder), findsOneWidget);
+    expectFullWidth(tester, LedgerPage);
     expect(find.descendant(of: find.byType(LedgerPage), matching: find.textContaining('3,000')), findsWidgets);
   });
 
@@ -126,7 +136,7 @@ void main() {
     await tapAndSettle(tester, find.byType(BackButton));
     expect(find.byType(EntryFormPage), findsNothing);
     expect(byKey('add-entry'), findsOneWidget);
-    expect(find.text(placeholder), findsNothing, reason: '좁은 창에서는 빈 칸을 보이지 않는다');
+    expectFullWidth(tester, LedgerPage, reason: '좁은 창에서는 빈 칸을 보이지 않는다');
 
     // 좁은 창에서 새로 여는 화면은 전처럼 전체 화면.
     await tapAndSettle(tester, byKey('add-entry'));

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/database.dart';
 import '../../data/ledger_repository.dart';
 import '../../data/plan_repository.dart';
+import '../../domain/available.dart';
 import '../../domain/forecast.dart';
 import '../../domain/ledger.dart';
 import '../../domain/local_date.dart';
@@ -12,13 +13,16 @@ import '../../domain/scenario.dart';
 import '../../i18n/i18n.dart';
 import '../../state/providers.dart';
 import '../format.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/detail_pane.dart';
 import '../widgets/fields.dart';
 import 'living_cost_section.dart';
 import 'plan_form_page.dart';
 import 'plan_outlook.dart';
 import 'scenario_text.dart';
+import 'wallets_page.dart';
 
 /// 재무계획: 최소 추가 필요액 → 날짜별 잔액 → 예정 목록(실제 전환).
 class PlanPage extends ConsumerWidget {
@@ -29,16 +33,18 @@ class PlanPage extends ConsumerWidget {
     final overview = ref.watch(overviewProvider);
     final today = ref.watch(todayProvider);
     return SafeArea(
-      child: ListView(
-        key: const PageStorageKey('plan'),
-        padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, 96),
-        children: [
-          AsyncBody<PlanOverview>(
-            value: overview,
-            builder: (o) => _PlanBody(overview: o, today: today),
-          ),
-          const LivingCostSection(),
-        ],
+      child: LayoutBuilder(
+        builder: (context, frame) => ListView(
+          key: const PageStorageKey('plan'),
+          padding: framePadding(frame.maxWidth, Frame.body, bottom: 96),
+          children: [
+            AsyncBody<PlanOverview>(
+              value: overview,
+              builder: (o) => _PlanBody(overview: o, today: today),
+            ),
+            const LivingCostSection(),
+          ],
+        ),
       ),
     );
   }
@@ -72,6 +78,7 @@ class _PlanBody extends ConsumerWidget {
     final topUp = f.requiredTopUp;
     final firstShort = f.firstShortDate;
     final hidden = ref.watch(hideAmountsProvider);
+    final status = AvailableStatus.of(overview.wallets);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -81,96 +88,63 @@ class _PlanBody extends ConsumerWidget {
               ? tr('아직 넣은 예정이 없어요')
               : tr('오늘부터 {date}까지 예상', {'date': fmtDate(f.horizonEnd, today: today, weekday: false)}),
         ),
-        if (topUp > 0)
-          HeroCard(
-            key: const ValueKey('plan-topup'),
-            label: tr('모자라는 돈'),
-            minor: topUp,
-            currency: Currency.jpy,
-            // 홈의 '다가오는 일'과 같은 표시: 색만이 아니라 아이콘·글자로도 알린다.
-            trailing: StatusChip(tr('모자라요'), tone: Tone.danger, icon: Icons.warning_amber_rounded),
-            caption: _reason(f, today, hidden),
-            footer: switch (per100 == null || hidden ? null : krwToCover(f, (_) => per100)) {
-              final krw? => Text(
-                tr('원화로는 약 {krw} · 100엔 {rate} 기준, 환전 수수료 제외', {
-                  'krw': formatMoneyWords(krw, Currency.krw),
-                  'rate': fmtRate(per100!),
-                }),
-                style: context.textStyles.bodySmall,
-              ),
-              null => null,
-            },
-          )
-        else
-          HeroCard(
-            key: const ValueKey('plan-topup'),
-            label: f.days.isEmpty ? tr('지금 쓸 수 있는 돈') : tr('가장 적을 때 잔액'),
-            minor: f.minEndBalance,
-            currency: Currency.jpy,
-            caption: f.days.isEmpty ? tr('학비·급여 예정을 넣으면 날짜별로 남는 돈을 계산해요.') : tr('넣어 둔 예정대로라면 부족한 날이 없어요.'),
-          ),
-        if (f.intradayOnlyShortDates.isNotEmpty) ...[
+        // 지금 쓸 수 있는 돈: 홈과 같은 판정(지갑 없음·엔화 지갑 필요·금액).
+        PlanAvailable(status: status),
+        // 예측 금액은 계산에 필요한 엔화 지갑이 있을 때만 보여 준다.
+        if (status.ready) ...[
           const SizedBox(height: Space.m),
-          StatusNote(
-            tone: Tone.warn,
-            icon: Icons.swap_vert,
-            title: tr('같은 날 순서에 따라 잠깐 부족할 수 있어요'),
-            body: tr('{dates}: 입금보다 지출이 먼저 나가면 그날 중 잔액이 0 아래로 내려가요. 하루가 끝날 때 잔액은 부족하지 않아요.', {
-              'dates': f.intradayOnlyShortDates.map((d) => fmtDate(d, today: today)).join(', '),
-            }),
-          ),
-        ],
-        BalanceOutlook(overview: overview, today: today),
-        SectionTitle(tr('날짜별 예상 잔액')),
-        RowCard(
-          children: [
-            RowItem(
-              title: tr('오늘 · {date}', {'date': fmtDate(today)}),
-              subtitle: tr('지금 쓸 수 있는 돈'),
-              trailing: Money(f.startBalance, Currency.jpy),
-              divider: f.days.isNotEmpty,
+          if (topUp > 0)
+            HeroCard(
+              key: const ValueKey('plan-topup'),
+              label: tr('모자라는 돈'),
+              minor: topUp,
+              currency: Currency.jpy,
+              // 홈의 '다가오는 일'과 같은 표시: 색만이 아니라 아이콘·글자로도 알린다.
+              trailing: StatusChip(tr('모자라요'), tone: Tone.danger, icon: Icons.warning_amber_rounded),
+              caption: _reason(f, today, hidden),
+              footer: switch (per100 == null || hidden ? null : krwToCover(f, (_) => per100)) {
+                final krw? => Text(
+                  tr('원화로는 약 {krw} · 100엔 {rate} 기준, 환전 수수료 제외', {
+                    'krw': formatMoneyWords(krw, Currency.krw),
+                    'rate': fmtRate(per100!),
+                  }),
+                  style: context.textStyles.bodySmall,
+                ),
+                null => null,
+              },
+            )
+          // 부족한 날이 없으면 큰 숫자를 하나 더 두지 않고 한 줄로 알린다(맨 위 숫자는 지금 쓸 수 있는 돈 하나).
+          else if (f.days.isNotEmpty)
+            StatusNote(
+              key: const ValueKey('plan-lowest'),
+              tone: Tone.ok,
+              icon: Icons.check_circle_outline,
+              title: tr('넣어 둔 예정대로라면 부족한 날이 없어요.'),
+              body: tr('가장 적을 때 {amount} · {date}', {
+                'amount': hidden ? maskedMoney(Currency.jpy) : formatMoney(f.minEndBalance, Currency.jpy),
+                'date': fmtDate(f.minEndDate ?? today, today: today, weekday: false),
+              }),
             ),
-            for (final (i, day) in f.days.indexed)
-              RowItem(
-                key: ValueKey('plan-day-${day.date.toIso()}'),
-                title: fmtDate(day.date, today: today),
-                subtitle: [
-                  for (final e in day.events)
-                    '${e.overdue ? '(${tr('날짜 지남')}) ' : ''}${e.label} ${hidden ? '' : formatMoney(e.signedMinor, Currency.jpy, signed: true)}',
-                ].join('\n'),
-                badges: [
-                  if (day.endBalance < 0) StatusChip(tr('모자라요'), tone: Tone.danger, icon: Icons.warning_amber_rounded),
-                  if (firstShort == day.date) StatusChip(tr('처음 부족한 날'), tone: Tone.danger),
-                ],
-                trailing: Money(day.endBalance, Currency.jpy),
-                divider: i < f.days.length - 1,
-              ),
+          if (f.intradayOnlyShortDates.isNotEmpty) ...[
+            const SizedBox(height: Space.m),
+            StatusNote(
+              tone: Tone.warn,
+              icon: Icons.swap_vert,
+              title: tr('같은 날 순서에 따라 잠깐 부족할 수 있어요'),
+              body: tr('{dates}: 입금보다 지출이 먼저 나가면 그날 중 잔액이 0 아래로 내려가요. 하루가 끝날 때 잔액은 부족하지 않아요.', {
+                'dates': f.intradayOnlyShortDates.map((d) => fmtDate(d, today: today)).join(', '),
+              }),
+            ),
           ],
-        ),
-        if (f.notes.isNotEmpty) ...[
-          SectionTitle(tr('재무계획에 넣지 않은 것')),
-          for (final n in f.notes)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(padding: EdgeInsets.only(top: 2, right: 8), child: Icon(Icons.info_outline, size: 18)),
-                  Expanded(child: Text(n, style: Theme.of(context).textTheme.bodyMedium)),
-                ],
-              ),
-            ),
         ],
-        SectionTitle(
-          tr('예정 목록'),
-          trailing: TextButton.icon(
-            onPressed: () => openPlanForm(context),
-            icon: const Icon(Icons.add),
-            label: Text(tr('추가'), semanticsLabel: tr('예정 추가')),
-          ),
-        ),
+        SectionTitle(tr('다가오는 일정')),
         if (overview.openItems.isEmpty)
-          EmptyState(dense: true, icon: Icons.event_note_outlined, title: tr('등록된 예정이 없어요. 학비 납부일과 급여일을 넣어 보세요.'))
+          EmptyState(
+            dense: true,
+            icon: Icons.event_note_outlined,
+            title: tr('등록된 예정이 없어요'),
+            body: tr('아래 예정 추가에서 학비 납부일과 급여일을 넣어 보세요.'),
+          )
         else
           RowCard(
             children: [
@@ -197,6 +171,50 @@ class _PlanBody extends ConsumerWidget {
                 ),
             ],
           ),
+        if (status.ready) ...[
+          SectionTitle(tr('날짜별 예상 잔액')),
+          RowCard(
+            children: [
+              RowItem(
+                title: tr('오늘 · {date}', {'date': fmtDate(today)}),
+                subtitle: tr('지금 쓸 수 있는 돈'),
+                trailing: Money(f.startBalance, Currency.jpy),
+                divider: f.days.isNotEmpty,
+              ),
+              for (final (i, day) in f.days.indexed)
+                RowItem(
+                  key: ValueKey('plan-day-${day.date.toIso()}'),
+                  title: fmtDate(day.date, today: today),
+                  subtitle: [
+                    for (final e in day.events)
+                      '${e.overdue ? '(${tr('날짜 지남')}) ' : ''}${e.label} ${hidden ? '' : formatMoney(e.signedMinor, Currency.jpy, signed: true)}',
+                  ].join('\n'),
+                  badges: [
+                    if (day.endBalance < 0)
+                      StatusChip(tr('모자라요'), tone: Tone.danger, icon: Icons.warning_amber_rounded),
+                    if (firstShort == day.date) StatusChip(tr('처음 부족한 날'), tone: Tone.danger),
+                  ],
+                  trailing: Money(day.endBalance, Currency.jpy),
+                  divider: i < f.days.length - 1,
+                ),
+            ],
+          ),
+          BalanceOutlook(key: const ValueKey('plan-outlook'), overview: overview, today: today),
+        ],
+        if (f.notes.isNotEmpty) ...[
+          SectionTitle(tr('재무계획에 넣지 않은 것')),
+          for (final n in f.notes)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(padding: EdgeInsets.only(top: 2, right: 8), child: Icon(Icons.info_outline, size: 18)),
+                  Expanded(child: Text(n, style: Theme.of(context).textTheme.bodyMedium)),
+                ],
+              ),
+            ),
+        ],
         if (overview.settledItems.isNotEmpty)
           ExpansionTile(
             // 펼침 상태를 목록 스크롤 위치(PageStorageKey('plan'))와 다른 자리에 저장한다.
@@ -474,6 +492,53 @@ class _SettleFormState extends ConsumerState<_SettleForm> {
             SaveButton(label: tr('저장'), busy: _busy, onPressed: _save),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 재무계획 맨 위의 지금 쓸 수 있는 돈. 홈과 같은 [AvailableStatus]를 쓴다.
+class PlanAvailable extends StatelessWidget {
+  const PlanAvailable({super.key, required this.status});
+
+  final AvailableStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    if (status.ready) {
+      return HeroCard(
+        key: const ValueKey('plan-available'),
+        label: tr('지금 쓸 수 있는 돈'),
+        minor: status.jpy,
+        currency: Currency.jpy,
+        caption: tr('은행·현금·전자지갑에 있는 엔화를 더해요.'),
+        onTap: () => openPage<void>(context, (_) => const WalletsPage()),
+      );
+    }
+    final noWallet = status.kind == AvailableKind.noWallet;
+    return AppCard(
+      key: const ValueKey('plan-available'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('지금 쓸 수 있는 돈'), style: context.textStyles.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: Space.s),
+          Semantics(
+            container: true,
+            header: true,
+            child: Text(noWallet ? tr('엔화 지갑이 없어요') : tr('엔화 지갑이 필요해요'), style: context.textStyles.headlineSmall),
+          ),
+          const SizedBox(height: Space.xs),
+          Text(tr('엔화 지갑이 있어야 그날 남는 돈을 계산해요.'), style: context.textStyles.bodySmall),
+          const SizedBox(height: Space.m),
+          AppButton(
+            label: noWallet ? tr('첫 지갑 추가') : tr('엔화 지갑 추가'),
+            icon: Icons.add,
+            kind: AppButtonKind.tonal,
+            expand: true,
+            onPressed: () => openWalletForm(context),
+          ),
+        ],
       ),
     );
   }

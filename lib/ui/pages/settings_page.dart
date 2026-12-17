@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/settings_repository.dart';
 import '../../state/providers.dart';
 import '../i18n.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_pane.dart';
@@ -35,83 +36,85 @@ class SettingsPage extends ConsumerWidget {
       appBar: AppBar(title: Text(tr('설정'))),
       body: AsyncBody<AppSettings>(
         value: settings,
-        builder: (s) => ListView(
-          padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-          children: [
-            SectionTitle(tr('언어')),
-            _Group([
-              for (final lang in Lang.values)
+        builder: (s) => LayoutBuilder(
+          builder: (context, frame) => ListView(
+            padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+            children: [
+              SectionTitle(tr('언어')),
+              _Group([
+                for (final lang in Lang.values)
+                  _Choice(
+                    key: ValueKey('lang-${lang.name}'),
+                    selected: Lang.fromCode(s.language) == lang,
+                    title: lang.nativeName,
+                    onTap: () => changeLanguage(ref, lang),
+                  ),
+              ]),
+              SectionTitle(tr('어떻게 쓰나요')),
+              _Group([
                 _Choice(
-                  key: ValueKey('lang-${lang.name}'),
-                  selected: Lang.fromCode(s.language) == lang,
-                  title: lang.nativeName,
-                  onTap: () => changeLanguage(ref, lang),
+                  key: const ValueKey('mode-student'),
+                  selected: s.mode == AppMode.student,
+                  title: tr('일본에서 공부하며 지내요'),
+                  subtitle: tr('학비·알바·세금·생활비'),
+                  onTap: () => _setMode(context, ref, AppMode.student),
                 ),
-            ]),
-            SectionTitle(tr('어떻게 쓰나요')),
-            _Group([
-              _Choice(
-                key: const ValueKey('mode-student'),
-                selected: s.mode == AppMode.student,
-                title: tr('일본에서 공부하며 지내요'),
-                subtitle: tr('학비·알바·세금·생활비'),
-                onTap: () => _setMode(context, ref, AppMode.student),
-              ),
-              _Choice(
-                key: const ValueKey('mode-traveler'),
-                selected: s.mode == AppMode.traveler,
-                title: tr('일본을 여행해요'),
-                subtitle: tr('여행 예산·환전·면세'),
-                onTap: () => _setMode(context, ref, AppMode.traveler),
-              ),
-            ]),
-            const SizedBox(height: Space.sm),
-            StatusNote(
-              icon: Icons.sync_alt,
-              title: tr('바꿔도 기록은 그대로예요'),
-              body: tr('지갑과 가계부는 두 방식이 같이 써요. 첫 화면과 아래 메뉴만 바뀌어요.'),
-            ),
-            SectionTitle(tr('기록')),
-            _Group([
-              ListTile(
-                key: const ValueKey('settings-budget'),
-                contentPadding: EdgeInsets.zero,
-                minTileHeight: 64,
-                leading: const IconBadge(Icons.savings_outlined, size: 36),
-                title: Text(tr('월 예산')),
-                subtitle: Text(tr('분류별로 한 달에 쓸 돈')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openBudgetPage(context),
-              ),
-              ListTile(
-                key: const ValueKey('settings-backup'),
-                contentPadding: EdgeInsets.zero,
-                minTileHeight: 64,
-                leading: const IconBadge(Icons.lock_outline, size: 36),
-                title: Text(tr('백업·복원')),
-                subtitle: Text(tr('비밀번호로 잠근 파일로 옮기거나 되살리기')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openBackupPage(context),
-              ),
-            ]),
-            SectionTitle(tr('앱 정보')),
-            _Group([
-              ListTile(
-                key: const ValueKey('settings-licenses'),
-                contentPadding: EdgeInsets.zero,
-                minTileHeight: 64,
-                leading: const IconBadge(Icons.description_outlined, size: 36),
-                title: Text(tr('오픈소스 라이선스')),
-                subtitle: Text(tr('앱이 쓰는 공개 소프트웨어 목록')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => showLicensePage(
-                  context: context,
-                  applicationName: 'YenMate',
-                  applicationLegalese: tr('환율: Frankfurter (frankfurter.dev)'),
+                _Choice(
+                  key: const ValueKey('mode-traveler'),
+                  selected: s.mode == AppMode.traveler,
+                  title: tr('일본을 여행해요'),
+                  subtitle: tr('여행 예산·환전·면세'),
+                  onTap: () => _setMode(context, ref, AppMode.traveler),
                 ),
+              ]),
+              const SizedBox(height: Space.sm),
+              StatusNote(
+                icon: Icons.sync_alt,
+                title: tr('바꿔도 기록은 그대로예요'),
+                body: tr('지갑과 가계부는 두 방식이 같이 써요. 첫 화면과 아래 메뉴만 바뀌어요.'),
               ),
-            ]),
-          ],
+              SectionTitle(tr('기록')),
+              _Group([
+                ListTile(
+                  key: const ValueKey('settings-budget'),
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 64,
+                  leading: const IconBadge(Icons.savings_outlined, size: 36),
+                  title: Text(tr('월 예산')),
+                  subtitle: Text(tr('분류별로 한 달에 쓸 돈')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openBudgetPage(context),
+                ),
+                ListTile(
+                  key: const ValueKey('settings-backup'),
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 64,
+                  leading: const IconBadge(Icons.lock_outline, size: 36),
+                  title: Text(tr('백업·복원')),
+                  subtitle: Text(tr('비밀번호로 잠근 파일로 옮기거나 되살리기')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openBackupPage(context),
+                ),
+              ]),
+              SectionTitle(tr('앱 정보')),
+              _Group([
+                ListTile(
+                  key: const ValueKey('settings-licenses'),
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 64,
+                  leading: const IconBadge(Icons.description_outlined, size: 36),
+                  title: Text(tr('오픈소스 라이선스')),
+                  subtitle: Text(tr('앱이 쓰는 공개 소프트웨어 목록')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showLicensePage(
+                    context: context,
+                    applicationName: 'YenMate',
+                    applicationLegalese: tr('환율: Frankfurter (frankfurter.dev)'),
+                  ),
+                ),
+              ]),
+            ],
+          ),
         ),
       ),
     );

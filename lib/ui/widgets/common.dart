@@ -459,10 +459,7 @@ class HeroCard extends ConsumerWidget {
               ),
             ),
           ),
-          if (caption != null) ...[
-            const SizedBox(height: Space.xs),
-            Text(caption!, style: text.bodyMedium?.copyWith(color: c.subInk)),
-          ],
+          if (caption != null) ...[const SizedBox(height: Space.xs), Text(caption!, style: text.bodySmall)],
           if (footer != null) ...[const SizedBox(height: Space.sm), footer!],
         ],
       ),
@@ -617,7 +614,7 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.padding = const EdgeInsets.all(Space.side),
+    this.padding = const EdgeInsets.all(Space.card),
     this.semanticsLabel,
   });
 
@@ -1064,13 +1061,14 @@ class IconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final (bg, fg) = tone == null ? (c.sunken, c.ink) : c.toneColors(tone!);
+    // 무채색은 바탕 없이 회색 아이콘만(목록마다 색 타일을 반복하지 않는다). 상태 색이 있을 때만 바탕을 깐다.
+    final (bg, fg) = tone == null ? (Colors.transparent, c.subInk) : c.toneColors(tone!);
     return ExcludeSemantics(
       child: Container(
         width: size,
         height: size,
         decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-        child: Icon(icon, size: size * 0.5, color: fg),
+        child: Icon(icon, size: size * (tone == null ? 0.6 : 0.5), color: fg),
       ),
     );
   }
@@ -1085,9 +1083,9 @@ class AppSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = context.textStyles.titleSmall?.copyWith(color: context.colors.subInk, fontSize: 15);
+    final style = context.textStyles.titleMedium?.copyWith(color: context.colors.ink);
     return Padding(
-      padding: EdgeInsets.only(top: Space.xl, bottom: trailing == null ? Space.s : 0),
+      padding: EdgeInsets.only(top: Space.l, bottom: trailing == null ? Space.s : 0),
       child: Row(
         children: [
           Expanded(
@@ -1102,6 +1100,113 @@ class AppSectionHeader extends StatelessWidget {
 
 /// 옛 이름.
 typedef SectionTitle = AppSectionHeader;
+
+/// 바탕 위 구역을 나누는 가는 선의 색(카드 테두리보다 조금 진하다).
+Color sectionRule(AppColors c) => Color.lerp(c.line, c.lineStrong, 0.08)!;
+
+/// 구역 머리글 오른쪽의 작은 이동 링크: '가계부 >', '거래 전체 보기 >'.
+class SmallLink extends StatelessWidget {
+  const SmallLink({super.key, required this.label, required this.onPressed, this.semanticsLabel});
+
+  final String label;
+  final VoidCallback onPressed;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      container: true,
+      button: true,
+      label: semanticsLabel ?? label,
+      onTap: onPressed,
+      child: ExcludeSemantics(
+        child: InkWell(
+          customBorder: smooth(Radii.small),
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: minTouch),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: Space.s, end: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: context.textStyles.bodySmall?.copyWith(color: c.subInk, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, size: 18, color: c.subInk),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 파란 바탕의 흰 ¥ 표시.
+class YenMark extends StatelessWidget {
+  const YenMark({super.key, this.size = 34});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: c.brand, borderRadius: BorderRadius.circular(size * 0.35)),
+        child: Text(
+          '¥',
+          style: TextStyle(
+            color: c.onBrand,
+            fontSize: size * 0.7,
+            fontWeight: FontWeight.w800,
+            height: 1,
+            fontVariations: const [FontVariation.weight(800)],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// ¥ 표시 + YenMate.
+class YenLogo extends StatelessWidget {
+  const YenLogo({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: 'YenMate',
+    child: ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const YenMark(),
+          const SizedBox(width: 10),
+          Text(
+            'YenMate',
+            style: TextStyle(
+              color: context.colors.ink,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+              fontVariations: const [FontVariation.weight(800)],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 // ------------------------------------------------------------------ 상태 표시
 
@@ -1234,7 +1339,7 @@ class AppProgressBar extends StatelessWidget {
                 clipBehavior: Clip.none,
                 children: [
                   Container(
-                    decoration: BoxDecoration(color: c.sunken, borderRadius: BorderRadius.circular(height / 2)),
+                    decoration: BoxDecoration(color: c.track, borderRadius: BorderRadius.circular(height / 2)),
                   ),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: v),
@@ -1395,11 +1500,7 @@ class PageHeader extends StatelessWidget {
                   Text(overline!, style: text.bodySmall?.copyWith(fontWeight: FontWeight.w500)),
                   const SizedBox(height: 2),
                 ],
-                Semantics(
-                  container: true,
-                  header: true,
-                  child: Text(title, style: text.headlineMedium?.copyWith(fontSize: 30, letterSpacing: -0.8)),
-                ),
+                Semantics(container: true, header: true, child: Text(title, style: text.headlineMedium)),
               ],
             ),
           ),

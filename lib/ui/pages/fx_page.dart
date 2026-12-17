@@ -11,6 +11,7 @@ import '../../state/providers.dart';
 import '../format.dart';
 import '../fx_actions.dart';
 import '../i18n.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -67,127 +68,150 @@ class _FxPageState extends ConsumerState<FxPage> {
           // 숫자·단위·계산은 모두 불러온 환율의 통화(v.quote)를 따른다. 칩만 고른 즉시 바뀐다.
           final q = v.quote;
           final latest = v.latest;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-            children: [
-              _QuotePicker(selected: picked, onSelected: _pick),
-              const SizedBox(height: Space.sm),
-              if (latest == null)
-                HeroCard(
-                  label: tr('100엔 기준환율'),
-                  valueText: tr('아직 없음'),
-                  caption: _busy
-                      ? tr('불러오는 중')
-                      : q == Currency.krw
-                      ? tr('아직 환율을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러오거나, 환율을 직접 넣어 주세요. 환율이 없을 때는 원화 금액을 0원으로 보여 주지 않아요.')
-                      : tr('아직 환율을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러오거나, 환율을 직접 넣어 주세요.'),
-                )
-              else
-                HeroCard(
-                  key: const ValueKey('fx-hero'),
-                  label: tr('100엔 기준환율'),
-                  valueText: per100Text(latest.per100, q),
-                  // 다른 화면의 '100엔 819.27원 기준'과 같은 단위(ko 원, ja ウォン, en won). 그 밖은 통화 코드.
-                  unitText: unitName(q),
-                  semanticsValue: tr('100엔당 {rate}', {'rate': formatRate(per100Text(latest.per100, q), q)}),
-                  caption: [
-                    // 달러·유로처럼 1단위가 큰 통화는 '1 USD = 153.35엔'으로 보는 편이 익숙하다.
-                    if (q != Currency.krw)
-                      '1 ${q.code} = ${fmtRate(Rational.fromInt(100) / latest.per100, quote: Currency.jpy)}',
-                    latest.isManual
-                        ? tr('{date} 기준 · 직접 넣은 환율 · {received}에 넣었어요', {
-                            'date': fmtDate(latest.rateDate, weekday: false),
-                            'received': fmtTokyoDateTime(latest.fetchedAtUtcMs),
-                          })
-                        : tr('{date} 기준 · Frankfurter · {received}에 받아 왔어요', {
-                            'date': fmtDate(latest.rateDate, weekday: false),
-                            'received': fmtTokyoDateTime(latest.fetchedAtUtcMs),
-                          }),
-                  ].join('\n'),
-                  footer: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      StatusChip(
-                        switch (v.freshness) {
-                          FxFreshness.fresh => tr('최신 환율'),
-                          FxFreshness.stale => tr('며칠 지난 환율'),
-                          FxFreshness.missing => tr('없음'),
-                        },
-                        tone: v.freshness == FxFreshness.fresh ? Tone.ok : Tone.warn,
-                        icon: v.freshness == FxFreshness.fresh ? Icons.check : Icons.history,
-                      ),
-                    ],
-                  ),
-                ),
-              if (v.lastError != null) ...[
-                const SizedBox(height: Space.m),
-                StatusNote(
-                  tone: Tone.warn,
-                  icon: Icons.cloud_off_outlined,
-                  title: tr('새 환율을 불러오지 못했어요'),
-                  body: [
-                    if (latest != null) tr('지금은 {date} 환율로 계산했어요.', {'date': fmtDate(latest.rateDate, weekday: false)}),
-                    '${v.lastError}${v.lastAttemptAtMs == null ? '' : ' (${fmtTokyoDateTime(v.lastAttemptAtMs!)})'}',
-                  ].join(' '),
-                ),
-              ],
-              const SizedBox(height: Space.m),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      key: const ValueKey('fx-refresh'),
-                      label: tr('다시 불러오기'),
-                      icon: Icons.refresh,
-                      busy: _busy,
-                      expand: true,
-                      onPressed: () => _refresh(q),
+          return LayoutBuilder(
+            builder: (context, frame) => ListView(
+              padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+              children: [
+                _QuotePicker(selected: picked, onSelected: _pick),
+                const SizedBox(height: Space.sm),
+                if (latest == null)
+                  // 받아 둔 환율도 없으면 다시 시도와 직접 입력을 바로 아래에 둔다. 예시 환율을 넣지 않는다.
+                  HeroCard(
+                    key: const ValueKey('fx-empty'),
+                    label: tr('100엔 기준환율'),
+                    valueText: tr('아직 없음'),
+                    caption: _busy
+                        ? tr('불러오는 중')
+                        : q == Currency.krw
+                        ? tr('아직 환율을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러오거나, 환율을 직접 넣어 주세요. 환율이 없을 때는 원화 금액을 0원으로 보여 주지 않아요.')
+                        : tr('아직 환율을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 불러오거나, 환율을 직접 넣어 주세요.'),
+                    footer: Wrap(
+                      spacing: Space.s,
+                      runSpacing: Space.s,
+                      children: [
+                        AppButton(
+                          key: const ValueKey('fx-retry'),
+                          label: tr('다시 시도'),
+                          icon: Icons.refresh,
+                          busy: _busy,
+                          onPressed: () => _refresh(q),
+                        ),
+                        AppButton(
+                          key: const ValueKey('fx-manual'),
+                          label: tr('직접 입력'),
+                          icon: Icons.edit_outlined,
+                          kind: AppButtonKind.neutral,
+                          onPressed: () => _manual(q),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  HeroCard(
+                    key: const ValueKey('fx-hero'),
+                    label: tr('100엔 기준환율'),
+                    valueText: per100Text(latest.per100, q),
+                    // 다른 화면의 '100엔 819.27원 기준'과 같은 단위(ko 원, ja ウォン, en won). 그 밖은 통화 코드.
+                    unitText: unitName(q),
+                    semanticsValue: tr('100엔당 {rate}', {'rate': formatRate(per100Text(latest.per100, q), q)}),
+                    caption: [
+                      // 달러·유로처럼 1단위가 큰 통화는 '1 USD = 153.35엔'으로 보는 편이 익숙하다.
+                      if (q != Currency.krw)
+                        '1 ${q.code} = ${fmtRate(Rational.fromInt(100) / latest.per100, quote: Currency.jpy)}',
+                      latest.isManual
+                          ? tr('{date} 기준 · 직접 넣은 환율 · {received}에 넣었어요', {
+                              'date': fmtDate(latest.rateDate, weekday: false),
+                              'received': fmtTokyoDateTime(latest.fetchedAtUtcMs),
+                            })
+                          : tr('{date} 기준 · Frankfurter · {received}에 받아 왔어요', {
+                              'date': fmtDate(latest.rateDate, weekday: false),
+                              'received': fmtTokyoDateTime(latest.fetchedAtUtcMs),
+                            }),
+                    ].join('\n'),
+                    // 상태·다시 불러오기·직접 입력을 환율 덩어리 안에 작게 둔다.
+                    footer: Wrap(
+                      spacing: Space.s,
+                      runSpacing: Space.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StatusChip(
+                          // 새 환율을 못 받았으면 지금 보이는 값은 받아 둔 것이다.
+                          v.lastError != null
+                              ? tr('저장된 환율')
+                              : switch (v.freshness) {
+                                  FxFreshness.fresh => tr('최신 환율'),
+                                  FxFreshness.stale => tr('며칠 지난 환율'),
+                                  FxFreshness.missing => tr('없음'),
+                                },
+                          tone: v.freshness == FxFreshness.fresh && v.lastError == null ? Tone.ok : Tone.warn,
+                          icon: v.freshness == FxFreshness.fresh && v.lastError == null ? Icons.check : Icons.history,
+                        ),
+                        AppButton(
+                          key: const ValueKey('fx-refresh'),
+                          label: tr('다시 불러오기'),
+                          icon: Icons.refresh,
+                          kind: AppButtonKind.text,
+                          busy: _busy,
+                          onPressed: () => _refresh(q),
+                        ),
+                        AppButton(
+                          key: const ValueKey('fx-manual'),
+                          label: tr('직접 입력'),
+                          icon: Icons.edit_outlined,
+                          kind: AppButtonKind.text,
+                          onPressed: () => _manual(q),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: Space.s),
-                  AppButton(
-                    label: tr('직접 입력'),
-                    icon: Icons.edit_outlined,
-                    kind: AppButtonKind.neutral,
-                    onPressed: () => _manual(q),
+                if (v.lastError != null) ...[
+                  const SizedBox(height: Space.m),
+                  StatusNote(
+                    tone: Tone.warn,
+                    icon: Icons.cloud_off_outlined,
+                    title: tr('새 환율을 불러오지 못했어요'),
+                    body: [
+                      if (latest != null)
+                        tr('지금은 {date} 환율로 계산했어요.', {'date': fmtDate(latest.rateDate, weekday: false)}),
+                      '${v.lastError}${v.lastAttemptAtMs == null ? '' : ' (${fmtTokyoDateTime(v.lastAttemptAtMs!)})'}',
+                    ].join(' '),
                   ),
                 ],
-              ),
-              if (widget.asTab) _MyExchanges(market: krwMarket),
-              _RateHistory(quote: q),
-              if (latest != null) _Calculator(rate: latest.rate, quote: q),
-              if (v.recent.length > 1) ...[
-                SectionTitle(tr('최근 환율(100엔당 {unit})', {'unit': unitName(q)})),
-                RowCard(
-                  children: [
-                    for (var i = 0; i < v.recent.length; i++)
-                      RowItem(
-                        title: fmtDate(v.recent[i].rateDate),
-                        subtitle: v.recent[i].isManual ? tr('직접 입력') : 'Frankfurter',
-                        trailing: Text(per100Text(v.recent[i].per100, q), style: numberStyle),
-                        divider: i < v.recent.length - 1,
-                      ),
-                  ],
+                if (widget.asTab) _MyExchanges(market: krwMarket),
+                _RateHistory(quote: q),
+                if (latest != null) _Calculator(rate: latest.rate, quote: q),
+                if (v.recent.length > 1) ...[
+                  SectionTitle(tr('최근 환율(100엔당 {unit})', {'unit': unitName(q)})),
+                  RowCard(
+                    children: [
+                      for (var i = 0; i < v.recent.length; i++)
+                        RowItem(
+                          title: fmtDate(v.recent[i].rateDate),
+                          subtitle: v.recent[i].isManual ? tr('직접 입력') : 'Frankfurter',
+                          trailing: Text(per100Text(v.recent[i].per100, q), style: numberStyle),
+                          divider: i < v.recent.length - 1,
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: Space.l),
+                Text(
+                  tr(
+                    '여러 기관이 발표한 환율을 모은 기준값이라 생활비를 가늠할 때 쓰기 좋아요. '
+                    '실제로 송금·환전할 때 가격이나 세금 계산에 쓰는 환율과는 다를 수 있어요. '
+                    '환율이 없는 날은 바로 전 환율을 쓰고, 기준일이 4일 이상 지나면 \'며칠 지난 환율\'로 표시해요. '
+                    '환율을 받아 올 때는 통화와 날짜만 보내고, 개인 정보는 보내지 않아요.',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: Space.s),
+                Text(
+                  tr('환율: Frankfurter (frankfurter.dev)'),
+                  key: const ValueKey('fx-source'),
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
-              const SizedBox(height: Space.l),
-              Text(
-                tr(
-                  '여러 기관이 발표한 환율을 모은 기준값이라 생활비를 가늠할 때 쓰기 좋아요. '
-                  '실제로 송금·환전할 때 가격이나 세금 계산에 쓰는 환율과는 다를 수 있어요. '
-                  '환율이 없는 날은 바로 전 환율을 쓰고, 기준일이 4일 이상 지나면 \'며칠 지난 환율\'로 표시해요. '
-                  '환율을 받아 올 때는 통화와 날짜만 보내고, 개인 정보는 보내지 않아요.',
-                ),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: Space.s),
-              Text(
-                tr('환율: Frankfurter (frankfurter.dev)'),
-                key: const ValueKey('fx-source'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+            ),
           );
         },
       ),
@@ -350,8 +374,10 @@ class _CalculatorState extends State<_Calculator> {
             children: [
               SegmentedButton<bool>(
                 segments: [
-                  ButtonSegment(value: false, label: Text(tr('필요한 엔 → {unit}', {'unit': unitName(quote)}))),
-                  ButtonSegment(value: true, label: Text(tr('가진 엔 → {unit}', {'unit': unitName(quote)}))),
+                  // 사려면: 원화(고른 통화)를 내고 엔화를 받는다. 수수료만큼 더 내야 해서 올림.
+                  ButtonSegment(value: false, label: Text(tr('엔화를 사려면'))),
+                  // 팔면: 엔화를 내고 원화(고른 통화)를 받는다. 수수료만큼 덜 받아서 내림.
+                  ButtonSegment(value: true, label: Text(tr('엔화를 팔면'))),
                 ],
                 selected: {_jpyToQuote},
                 showSelectedIcon: false,
@@ -359,9 +385,10 @@ class _CalculatorState extends State<_Calculator> {
               ),
               const SizedBox(height: Space.m),
               AmountField(
+                fieldKey: const ValueKey('fx-calc-amount'),
                 controller: _amount,
                 currency: Currency.jpy,
-                label: _jpyToQuote ? tr('바꿀 엔화') : tr('받아야 할 엔화'),
+                label: _jpyToQuote ? tr('팔 엔화') : tr('살 엔화'),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: Space.m),
@@ -379,7 +406,12 @@ class _CalculatorState extends State<_Calculator> {
                 ),
               ),
               const SizedBox(height: Space.m),
-              StatusNote(tone: Tone.ok, icon: Icons.calculate_outlined, title: result),
+              StatusNote(
+                key: const ValueKey('fx-calc-result'),
+                tone: Tone.ok,
+                icon: Icons.calculate_outlined,
+                title: result,
+              ),
             ],
           ),
         ),

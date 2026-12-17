@@ -126,7 +126,7 @@ sequenceDiagram
 flowchart LR
   A["push to main"] --> B["dart format 검사"]
   B --> C["flutter analyze"]
-  C --> D["flutter test (301개)"]
+  C --> D["flutter test (312개)"]
   D --> E["flutter build web --release<br/>--no-web-resources-cdn<br/>--base-href /YenMate/(공유 경로)/"]
   E --> F["tool/web_postbuild.py<br/>안 쓰는 파일 빼기 · 목록·SHA-256 넣기"]
   F --> F2["tool/assemble_pages.py<br/>맨 위: 안내 화면 · 404 · 옛 서비스 워커 정리<br/>(공유 경로)/: 앱"]
@@ -187,7 +187,7 @@ flowchart LR
 
 ## 8. 테스트와 CI
 
-- 테스트 301개: 도메인 계산(금액·환율·세금 표 경계·근무 한도·예측·상황 비교), 저장소(되돌리기·멱등 키·DB 제약·구조 올리기·환율 캐시·백업 변조), 화면 흐름(시작→홈, 입력, 언어 바꾸기, 넓은 화면, 접근성·글자 200%·대비), 웹 설정 파일(CSP·매니페스트·서비스 워커·빌드 목록·공유 링크 구조), 번역 누락. 목록은 [DEVELOPMENT.md](DEVELOPMENT.md#2-테스트)에 있습니다.
+- 테스트 312개: 도메인 계산(금액·환율·세금 표 경계·근무 한도·예측·상황 비교), 저장소(되돌리기·멱등 키·DB 제약·구조 올리기·환율 캐시·백업 변조), 화면 흐름(시작→홈, 입력, 언어 바꾸기, 넓은 화면, 접근성·글자 200%·대비), 웹 설정 파일(CSP·매니페스트·서비스 워커·빌드 목록·공유 링크 구조), 번역 누락. 목록은 [DEVELOPMENT.md](DEVELOPMENT.md#2-테스트)에 있습니다.
 - 법규 규칙은 공식 자료의 표·예시에서 손으로 옮긴 기대값으로 테스트하고, 통과한 규칙만 켭니다.
 - GitHub Actions(`.github/workflows/web.yml`)가 push와 풀 리퀘스트마다 형식·분석·테스트·웹 빌드를 돌리고, `main`이면 배포까지 합니다.
 - 서비스 워커의 실제 동작(오프라인·새 버전)은 자동 테스트가 없고, iPhone 시뮬레이터에서 손으로 확인했습니다([STATUS.md](STATUS.md)).

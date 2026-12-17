@@ -7,6 +7,7 @@ import '../../domain/travel.dart';
 import '../../state/providers.dart';
 import '../format.dart';
 import '../i18n.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_pane.dart';
@@ -26,39 +27,41 @@ class TravelHomePage extends ConsumerWidget {
     final today = ref.watch(todayProvider);
     final trip = view.value?.trip;
     return SafeArea(
-      child: ListView(
-        key: const PageStorageKey('travel-home'),
-        padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-        children: [
-          PageHeader(
-            title: trip?.title ?? 'YenMate',
-            overline: trip == null
-                ? tr('{date} · 도쿄 기준', {'date': fmtDate(today)})
-                : '${fmtRange(trip.start, trip.end)} · ${tripLength(trip)}',
-            actions: [
-              IconButton(
-                tooltip: hidden ? tr('금액 보이기') : tr('금액 숨기기'),
-                onPressed: () => ref.read(hideAmountsProvider.notifier).toggle(),
-                icon: Icon(hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-              ),
-              IconButton(
-                tooltip: tr('지갑'),
-                onPressed: () => openPage<void>(context, (_) => const WalletsPage()),
-                icon: const Icon(Icons.account_balance_wallet_outlined),
-              ),
-              IconButton(
-                key: const ValueKey('open-settings'),
-                tooltip: tr('설정'),
-                onPressed: () => openSettings(context),
-                icon: const Icon(Icons.settings_outlined),
-              ),
-            ],
-          ),
-          AsyncBody<TravelView>(
-            value: view,
-            builder: (v) => v.trip == null ? const _NoTrip() : _TravelBody(view: v),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, frame) => ListView(
+          key: const PageStorageKey('travel-home'),
+          padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+          children: [
+            PageHeader(
+              title: trip?.title ?? 'YenMate',
+              overline: trip == null
+                  ? tr('{date} · 도쿄 기준', {'date': fmtDate(today)})
+                  : '${fmtRange(trip.start, trip.end)} · ${tripLength(trip)}',
+              actions: [
+                IconButton(
+                  tooltip: hidden ? tr('금액 보이기') : tr('금액 숨기기'),
+                  onPressed: () => ref.read(hideAmountsProvider.notifier).toggle(),
+                  icon: Icon(hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                ),
+                IconButton(
+                  tooltip: tr('지갑'),
+                  onPressed: () => openPage<void>(context, (_) => const WalletsPage()),
+                  icon: const Icon(Icons.account_balance_wallet_outlined),
+                ),
+                IconButton(
+                  key: const ValueKey('open-settings'),
+                  tooltip: tr('설정'),
+                  onPressed: () => openSettings(context),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ],
+            ),
+            AsyncBody<TravelView>(
+              value: view,
+              builder: (v) => v.trip == null ? const _NoTrip() : _TravelBody(view: v),
+            ),
+          ],
+        ),
       ),
     );
   }

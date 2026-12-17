@@ -64,8 +64,11 @@ void main() {
     await pumpApp(tester, db);
 
     expect(byKey('onboarding-web-storage'), findsOneWidget);
-    expect(find.text('가입 없이 이 브라우저에만 저장돼요'), findsOneWidget);
-    expect(find.text('가입 없이 이 기기에만 저장돼요'), findsNothing);
+    expect(find.text('이 브라우저에만 저장돼요. 사이트 데이터를 지우면 기록도 사라져요.'), findsOneWidget);
+    expect(find.text('이 기기에만 저장돼요. 앱을 지우면 기록도 사라져요.'), findsNothing);
+    // 자세한 저장 방식은 접어 두고, 펼치면 동기화·백업·환율 요청 범위를 알린다.
+    await tapAndSettle(tester, byKey('onboarding-storage-more'));
+    expect(find.text('가입 없이 쓰고, 다른 기기와 자동으로 맞춰지지 않아요. 가끔 백업해 주세요. 환율을 받을 때는 통화와 날짜만 보내요.'), findsOneWidget);
 
     await tapAndSettle(tester, byKey('onboarding-restore'));
     expect(byKey('backup-web-storage'), findsOneWidget);
@@ -77,7 +80,7 @@ void main() {
     addTearDown(db.close);
     await pumpApp(tester, db);
 
-    expect(find.text('가입 없이 이 기기에만 저장돼요'), findsOneWidget);
+    expect(find.text('이 기기에만 저장돼요. 앱을 지우면 기록도 사라져요.'), findsOneWidget);
     expect(byKey('onboarding-web-storage'), findsNothing);
     await tapAndSettle(tester, byKey('onboarding-restore'));
     expect(byKey('backup-web-storage'), findsNothing);

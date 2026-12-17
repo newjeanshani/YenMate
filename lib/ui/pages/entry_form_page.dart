@@ -11,6 +11,7 @@ import '../../domain/rational.dart';
 import '../../i18n/i18n.dart';
 import '../../state/providers.dart';
 import '../format.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/category_icons.dart';
 import '../widgets/common.dart';
@@ -60,6 +61,12 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
   String? _formError;
   bool _busy = false;
 
+  /// 메모는 선택 칸이라 접어 둔다. 적어 둔 메모가 있으면 펼친 채로.
+  bool _memoOpen = false;
+
+  /// 지갑을 새로 만들고 돌아왔는데 이 거래에 쓸 수 없는 종류일 때의 안내.
+  String? _walletNote;
+
   @override
   void dispose() {
     _amount.dispose();
@@ -101,6 +108,42 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
       all.where((a) => a.type.kind == AccountKind.asset && (from == null || a.currency != from.currency)).toList(),
     _ => const [],
   };
+
+  /// 이 거래 종류에 쓸 수 있는 지갑 종류(지갑을 새로 만들 때 안내).
+  String get _suitableWallets => switch (_type) {
+    EntryType.expense => tr('지출은 은행·현금·전자지갑이나 카드에서 낼 수 있어요.'),
+    EntryType.income => tr('수입은 은행·현금·전자지갑·보증금 지갑으로 받을 수 있어요.'),
+    EntryType.transfer => tr('이체는 같은 통화의 지갑 두 개가 있어야 해요.'),
+    EntryType.exchange => tr('환전은 통화가 다른 지갑 두 개가 있어야 해요.'),
+  };
+
+  /// 양식을 닫지 않고 지갑 추가 화면을 연다. 만들고 돌아오면 그 지갑을 고르고, 이 거래에 쓸 수 없는
+  /// 종류면 쓸 수 있는 종류를 알려 준다. 취소하면 아무것도 만들지 않고 그대로 돌아온다.
+  Future<void> _addWallet() async {
+    final id = await openWalletForm(context, hint: _suitableWallets);
+    if (!mounted || id == null) return;
+    // 방금 만든 지갑까지 확실히 보이도록 저장소에서 바로 읽는다.
+    final all = (await ref.read(ledgerRepoProvider).walletBalances()).where((a) => a.active).toList();
+    if (!mounted) return;
+    final made = _find(all, id);
+    setState(() {
+      _formError = null;
+      if (_fromOptions(all).any((a) => a.id == id)) {
+        _fromId = id;
+        _walletNote = null;
+      } else if ((_type == EntryType.transfer || _type == EntryType.exchange) &&
+          _toOptions(all, _from(all)).any((a) => a.id == id)) {
+        _toId = id;
+        _walletNote = null;
+      } else {
+        _walletNote = tr('{name}{josa} 이 거래에 쓸 수 없어요. {rule}', {
+          'name': made?.name ?? tr('새 지갑'),
+          'josa': josa(made?.name ?? tr('새 지갑'), '은', '는'),
+          'rule': _suitableWallets,
+        });
+      }
+    });
+  }
 
   Future<void> _save(List<AccountBalance> all) async {
     final from = _from(all);
@@ -164,12 +207,32 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
       case Posted():
         ref.read(dataVersionProvider.notifier).bump();
         Navigator.of(context).pop();
-        showMessage(context, tr('{kind}{josa} 저장했어요', {'kind': _type.label, 'josa': josa(_type.label, '을', '를')}));
+        showMessage(context, _savedMessage(parsed.minor!, from.currency));
       case PostInvalid(:final message):
         setState(() => _formError = message);
       case PostConflict(:final message):
         setState(() => _formError = message);
     }
+  }
+
+  /// '식비 850엔을 기록했어요'. 금액을 숨겼으면 '지출을 기록했어요'.
+  String _savedMessage(int amount, Currency currency) {
+    final kind = _type.label;
+    final hidden = ref.read(hideAmountsProvider);
+    final category = switch (_type) {
+      EntryType.expense => _expenseCategory.label,
+      EntryType.income => _incomeCategory.label,
+      _ => null,
+    };
+    if (hidden || category == null) {
+      return tr('{kind}{josa} 기록했어요', {'kind': kind, 'josa': josa(kind, '을', '를')});
+    }
+    final money = formatMoney(amount, currency);
+    return tr('{category} {amount}{josa} 기록했어요', {
+      'category': category,
+      'amount': money,
+      'josa': josa(money, '을', '를'),
+    });
   }
 
   String? _preview(List<AccountBalance> all) {
@@ -246,27 +309,42 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
     final travel = ref.watch(settingsProvider).value?.mode == AppMode.traveler;
 
     if (all.isEmpty) {
+      // 지갑이 없으면: 이 양식을 닫지 않고 지갑을 만든 뒤 같은 양식으로 돌아온다.
       return Scaffold(
         appBar: AppBar(title: Text(tr('거래 입력'))),
-        body: Padding(
-          padding: const EdgeInsets.all(Space.side),
-          child: StatusNote(
-            title: tr('먼저 지갑이 필요해요'),
-            body: tr('엔화·원화 지갑이나 카드를 추가하면 거래를 기록할 수 있어요.'),
-            action: AppButton(
-              label: tr('지갑 추가'),
-              icon: Icons.add,
-              onPressed: () =>
-                  Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const WalletsPage())),
+        body: FramedListView(
+          maxWidth: Frame.form,
+          top: Space.m,
+          children: [
+            StatusNote(
+              key: const ValueKey('entry-no-wallet'),
+              title: tr('먼저 지갑이 필요해요'),
+              body: tr('지갑을 추가하면 이 화면으로 돌아와 이어서 기록해요. {rule}', {'rule': _suitableWallets}),
+              action: AppButton(
+                key: const ValueKey('entry-add-wallet'),
+                label: tr('지갑 추가'),
+                icon: Icons.add,
+                onPressed: _addWallet,
+              ),
             ),
-          ),
+          ],
         ),
       );
     }
 
     return FormScaffold(
       title: tr('거래 입력'),
-      bottom: SaveButton(key: const ValueKey('entry-save'), label: tr('저장'), busy: _busy, onPressed: () => _save(all)),
+      bottom: SaveButton(
+        key: const ValueKey('entry-save'),
+        label: switch (_type) {
+          EntryType.expense => tr('지출 저장'),
+          EntryType.income => tr('수입 저장'),
+          EntryType.transfer => tr('이체 저장'),
+          EntryType.exchange => tr('환전 저장'),
+        },
+        busy: _busy,
+        onPressed: () => _save(all),
+      ),
       children: [
         SegmentedButton<EntryType>(
           segments: [for (final t in EntryType.values) ButtonSegment(value: t, label: Text(t.label))],
@@ -275,9 +353,17 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
           onSelectionChanged: (s) => setState(() {
             _type = s.first;
             _toId = null;
+            _walletNote = null;
             if (!_fromOptions(all).any((a) => a.id == _fromId)) _fromId = null;
           }),
         ),
+        if (_walletNote != null)
+          StatusNote(
+            key: const ValueKey('entry-wallet-note'),
+            tone: Tone.warn,
+            icon: Icons.info_outline,
+            title: _walletNote!,
+          ),
         AmountField(
           fieldKey: const ValueKey('entry-amount'),
           controller: _amount,
@@ -288,32 +374,37 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
           large: true,
           onChanged: (_) => setState(() {}),
         ),
-        if (_type == EntryType.expense)
-          _CategoryChips(
-            categories: travel ? Category.travelExpenses : Category.expenses,
-            selected: _expenseCategory,
-            onSelected: (c) => setState(() => _expenseCategory = c),
+        // 지갑과 날짜의 기본값이 작은 화면에서도 첫 화면에 보이도록 금액 바로 아래에 둔다(분류는 그 다음).
+        // 이 거래에 쓸 수 있는 지갑이 하나도 없으면, 쓸 수 있는 종류를 알리고 바로 만들 수 있게.
+        if (fromOptions.isEmpty)
+          StatusNote(
+            key: const ValueKey('entry-no-option'),
+            title: tr('이 거래에 쓸 지갑이 없어요'),
+            body: _suitableWallets,
+            action: AppButton(
+              key: const ValueKey('entry-add-wallet'),
+              label: tr('지갑 추가'),
+              icon: Icons.add,
+              kind: AppButtonKind.tonal,
+              onPressed: _addWallet,
+            ),
           ),
-        if (_type == EntryType.income)
-          _CategoryChips(
-            categories: travel ? Category.travelIncomes : Category.incomes,
-            selected: _incomeCategory,
-            onSelected: (c) => setState(() => _incomeCategory = c),
+        if (fromOptions.isNotEmpty)
+          Picker<String>(
+            label: switch (_type) {
+              EntryType.expense => tr('결제 수단(지갑·카드)'),
+              EntryType.income => tr('받은 지갑'),
+              EntryType.transfer => tr('보내는 지갑'),
+              EntryType.exchange => tr('바꾸기 전 지갑'),
+            },
+            value: from?.id,
+            items: [for (final a in fromOptions) (a.id, '${a.name} · ${a.type.label} · ${a.currency.code}')],
+            onChanged: (v) => setState(() {
+              _fromId = v;
+              _toId = null;
+              _walletNote = null;
+            }),
           ),
-        Picker<String>(
-          label: switch (_type) {
-            EntryType.expense => tr('결제 수단(지갑·카드)'),
-            EntryType.income => tr('받은 지갑'),
-            EntryType.transfer => tr('보내는 지갑'),
-            EntryType.exchange => tr('바꾸기 전 지갑'),
-          },
-          value: from?.id,
-          items: [for (final a in fromOptions) (a.id, '${a.name} · ${a.type.label} · ${a.currency.code}')],
-          onChanged: (v) => setState(() {
-            _fromId = v;
-            _toId = null;
-          }),
-        ),
         if (_type == EntryType.transfer || _type == EntryType.exchange)
           Picker<String>(
             label: _type == EntryType.transfer ? tr('받는 곳(카드를 고르면 카드값 결제)') : tr('바꾼 뒤 지갑'),
@@ -341,11 +432,37 @@ class _EntryFormPageState extends ConsumerState<EntryFormPage> {
           last: today,
           onChanged: (d) => setState(() => _date = d),
         ),
-        TextField(
-          controller: _memo,
-          maxLength: 80,
-          decoration: InputDecoration(labelText: tr('메모(선택)')),
-        ),
+        if (_type == EntryType.expense)
+          _CategoryChips(
+            categories: travel ? Category.travelExpenses : Category.expenses,
+            selected: _expenseCategory,
+            onSelected: (c) => setState(() => _expenseCategory = c),
+          ),
+        if (_type == EntryType.income)
+          _CategoryChips(
+            categories: travel ? Category.travelIncomes : Category.incomes,
+            selected: _incomeCategory,
+            onSelected: (c) => setState(() => _incomeCategory = c),
+          ),
+        if (_memoOpen || _memo.text.isNotEmpty)
+          TextField(
+            key: const ValueKey('entry-memo'),
+            controller: _memo,
+            maxLength: 80,
+            autofocus: _memoOpen && _memo.text.isEmpty,
+            decoration: InputDecoration(labelText: tr('메모(선택)')),
+          )
+        else
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AppButton(
+              key: const ValueKey('entry-memo-open'),
+              label: tr('메모 추가'),
+              icon: Icons.add,
+              kind: AppButtonKind.inline,
+              onPressed: () => setState(() => _memoOpen = true),
+            ),
+          ),
         if (preview != null)
           StatusNote(
             key: const ValueKey('entry-preview'),

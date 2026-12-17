@@ -5,6 +5,7 @@ import '../../domain/money.dart';
 import '../../domain/worktime.dart';
 import '../../i18n/i18n.dart';
 import '../format.dart';
+import '../layout.dart';
 import '../theme.dart';
 import 'common.dart';
 
@@ -344,18 +345,27 @@ class _FormScaffoldState extends State<FormScaffold> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(Space.side, Space.s, Space.side, Space.l),
-                children: [
-                  for (final c in widget.children) ...[c, const SizedBox(height: Space.m)],
-                ],
-              ),
-            ),
-            Padding(padding: const EdgeInsets.fromLTRB(Space.side, Space.s, Space.side, Space.m), child: widget.bottom),
-          ],
+        // 입력 양식은 넓은 창에서도 가운데 최대 520. 저장 버튼도 같은 폭에 맞춘다.
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final side = framePadding(box.maxWidth, Frame.form);
+            return Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: side.copyWith(top: Space.s, bottom: Space.l),
+                    children: [
+                      for (final c in widget.children) ...[c, const SizedBox(height: Space.m)],
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: side.copyWith(top: Space.s, bottom: Space.m),
+                  child: widget.bottom,
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

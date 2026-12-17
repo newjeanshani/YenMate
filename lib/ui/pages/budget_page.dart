@@ -8,6 +8,7 @@ import '../../domain/report.dart';
 import '../../domain/rational.dart';
 import '../../i18n/i18n.dart';
 import '../../state/providers.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/category_icons.dart';
 import '../widgets/charts.dart';
@@ -36,45 +37,47 @@ class BudgetPage extends ConsumerWidget {
         value: budgets,
         builder: (b) {
           final total = b.values.fold(0, (s, v) => s + v);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-            children: [
-              Text(tr('분류마다 한 달에 쓸 돈을 정해 두면 가계부와 보고서에서 얼마나 썼는지 보여 줘요. 엔화 지출만 세요.'), style: textTheme.bodyMedium),
-              const SizedBox(height: Space.m),
-              InfoCard(
-                title: tr('한 달 예산 합계'),
-                value: b.isEmpty ? Text(tr('아직 없어요')) : Money(total, Currency.jpy),
-                caption: report == null || b.isEmpty
-                    ? null
-                    : tr('이번 달 예산 잡은 분류에서 {spent} 썼어요', {
-                        'spent': hidden
-                            ? tr('숨김')
-                            : formatMoney(b.keys.fold(0, (s, c) => s + (report.expenses[c] ?? 0)), Currency.jpy),
-                      }),
-              ),
-              SectionTitle(tr('분류별')),
-              RowCard(
-                children: [
-                  for (final (i, c) in categories.indexed)
-                    RowItem(
-                      key: ValueKey('budget-${c.code}'),
-                      leading: IconBadge(categoryIcon(c), size: 36),
-                      title: c.label,
-                      subtitle: tr('이번 달 {spent} 씀', {
-                        'spent': hidden ? tr('숨김') : formatMoney(report?.expenses[c] ?? 0, Currency.jpy),
-                      }),
-                      trailing: b[c] == null
-                          ? Text(
-                              tr('정하기'),
-                              style: textTheme.bodyMedium?.copyWith(color: colors.brand, fontWeight: FontWeight.w600),
-                            )
-                          : Money(b[c]!, Currency.jpy),
-                      onTap: () => _edit(context, ref, c, b[c]),
-                      divider: i < categories.length - 1,
-                    ),
-                ],
-              ),
-            ],
+          return LayoutBuilder(
+            builder: (context, frame) => ListView(
+              padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+              children: [
+                Text(tr('분류마다 한 달에 쓸 돈을 정해 두면 가계부와 보고서에서 얼마나 썼는지 보여 줘요. 엔화 지출만 세요.'), style: textTheme.bodyMedium),
+                const SizedBox(height: Space.m),
+                InfoCard(
+                  title: tr('한 달 예산 합계'),
+                  value: b.isEmpty ? Text(tr('아직 없어요')) : Money(total, Currency.jpy),
+                  caption: report == null || b.isEmpty
+                      ? null
+                      : tr('이번 달 예산 잡은 분류에서 {spent} 썼어요', {
+                          'spent': hidden
+                              ? tr('숨김')
+                              : formatMoney(b.keys.fold(0, (s, c) => s + (report.expenses[c] ?? 0)), Currency.jpy),
+                        }),
+                ),
+                SectionTitle(tr('분류별')),
+                RowCard(
+                  children: [
+                    for (final (i, c) in categories.indexed)
+                      RowItem(
+                        key: ValueKey('budget-${c.code}'),
+                        leading: IconBadge(categoryIcon(c), size: 36),
+                        title: c.label,
+                        subtitle: tr('이번 달 {spent} 씀', {
+                          'spent': hidden ? tr('숨김') : formatMoney(report?.expenses[c] ?? 0, Currency.jpy),
+                        }),
+                        trailing: b[c] == null
+                            ? Text(
+                                tr('정하기'),
+                                style: textTheme.bodyMedium?.copyWith(color: colors.brand, fontWeight: FontWeight.w600),
+                              )
+                            : Money(b[c]!, Currency.jpy),
+                        onTap: () => _edit(context, ref, c, b[c]),
+                        divider: i < categories.length - 1,
+                      ),
+                  ],
+                ),
+              ],
+            ),
           );
         },
       ),

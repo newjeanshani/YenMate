@@ -8,11 +8,17 @@ import '../../domain/money.dart';
 import '../../i18n/i18n.dart';
 import '../format.dart';
 import '../../state/providers.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/category_icons.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
 import '../widgets/detail_pane.dart';
+
+/// 지갑 추가 양식을 바로 연다. 만들면 새 지갑 id를, 취소하면 null을 돌려준다(아무것도 저장하지 않음).
+/// [hint]는 거래 입력 중에 열었을 때 그 거래에 쓸 수 있는 지갑 종류 안내.
+Future<String?> openWalletForm(BuildContext context, {Currency currency = Currency.jpy, String? hint}) =>
+    openPage<String>(context, (_) => WalletFormPage(initialCurrency: currency, hint: hint));
 
 /// 지갑·카드 목록(자산 → 부채). 사용 후 계정은 닫을 수 있지만 삭제하지 않는다.
 class WalletsPage extends ConsumerWidget {
@@ -25,7 +31,7 @@ class WalletsPage extends ConsumerWidget {
       appBar: AppBar(title: Text(tr('지갑'))),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'wallet-fab',
-        onPressed: () => openPage<void>(context, (_) => const WalletFormPage()),
+        onPressed: () => openWalletForm(context),
         icon: const Icon(Icons.add),
         label: Text(tr('지갑 추가')),
       ),
@@ -45,37 +51,39 @@ class WalletsPage extends ConsumerWidget {
             tr('보증금'): all.where((a) => a.type == AccountType.deposit).toList(),
             tr('카드(낼 돈)'): all.where((a) => a.type == AccountType.card).toList(),
           };
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, 96),
-            children: [
-              for (final g in groups.entries)
-                if (g.value.isNotEmpty) ...[
-                  SectionTitle(g.key),
-                  RowCard(
-                    children: [
-                      for (final (i, a) in g.value.indexed)
-                        RowItem(
-                          key: ValueKey('wallet-${a.name}'),
-                          leading: IconBadge(walletIcon(a.type), size: 36),
-                          title: a.name,
-                          subtitle: _subtitle(a),
-                          badges: [if (!a.active) StatusChip(tr('닫힘'), tone: Tone.off)],
-                          trailing: Money(a.balance, a.currency),
-                          onTap: () => _actions(context, ref, a),
-                          divider: i < g.value.length - 1,
-                        ),
-                    ],
+          return LayoutBuilder(
+            builder: (context, frame) => ListView(
+              padding: framePadding(frame.maxWidth, Frame.body, bottom: 96),
+              children: [
+                for (final g in groups.entries)
+                  if (g.value.isNotEmpty) ...[
+                    SectionTitle(g.key),
+                    RowCard(
+                      children: [
+                        for (final (i, a) in g.value.indexed)
+                          RowItem(
+                            key: ValueKey('wallet-${a.name}'),
+                            leading: IconBadge(walletIcon(a.type), size: 36),
+                            title: a.name,
+                            subtitle: _subtitle(a),
+                            badges: [if (!a.active) StatusChip(tr('닫힘'), tone: Tone.off)],
+                            trailing: Money(a.balance, a.currency),
+                            onTap: () => _actions(context, ref, a),
+                            divider: i < g.value.length - 1,
+                          ),
+                      ],
+                    ),
+                  ],
+                const SizedBox(height: Space.m),
+                Text(
+                  tr(
+                    '보증금은 나중에 돌려받는 돈이라 전체 자산에는 넣지만, 지금 쓸 수 있는 돈에는 넣지 않아요. '
+                    '카드로 쓴 돈은 쓴 날 지출이 되고, 아직 안 낸 카드값은 결제일에 나가는 돈으로 재무계획에 들어가요.',
                   ),
-                ],
-              const SizedBox(height: Space.m),
-              Text(
-                tr(
-                  '보증금은 나중에 돌려받는 돈이라 전체 자산에는 넣지만, 지금 쓸 수 있는 돈에는 넣지 않아요. '
-                  '카드로 쓴 돈은 쓴 날 지출이 되고, 아직 안 낸 카드값은 결제일에 나가는 돈으로 재무계획에 들어가요.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -153,7 +161,12 @@ class WalletsPage extends ConsumerWidget {
 
 /// 지갑 개설: 이름 → 종류 → 통화 → 기초잔액(모르면 비워 둠).
 class WalletFormPage extends ConsumerStatefulWidget {
-  const WalletFormPage({super.key});
+  const WalletFormPage({super.key, this.initialCurrency = Currency.jpy, this.hint});
+
+  final Currency initialCurrency;
+
+  /// 거래 입력 중에 열었을 때 그 거래에 쓸 수 있는 지갑 종류.
+  final String? hint;
 
   @override
   ConsumerState<WalletFormPage> createState() => _WalletFormPageState();
@@ -164,7 +177,7 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
   final _name = TextEditingController();
   final _opening = TextEditingController();
   AccountType _type = AccountType.bank;
-  Currency _currency = Currency.jpy;
+  late Currency _currency = widget.initialCurrency;
   int? _payDay;
   String? _error;
   String? _amountError;
@@ -205,9 +218,10 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
     if (!mounted) return;
     setState(() => _busy = false);
     switch (result) {
-      case Posted():
+      case Posted(:final entryId):
         ref.read(dataVersionProvider.notifier).bump();
-        Navigator.of(context).pop();
+        // 만든 곳(홈·지갑 목록·거래 입력)으로 돌아가며 새 지갑 id를 넘긴다.
+        Navigator.of(context).pop(entryId);
         showMessage(context, tr('{name}{josa} 만들었어요', {'name': name, 'josa': josa(name, '을', '를')}));
       case PostInvalid(:final message):
         setState(() => _error = message);
@@ -223,6 +237,17 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
       title: tr('지갑 추가'),
       bottom: SaveButton(label: tr('지갑 만들기'), busy: _busy, onPressed: _save),
       children: [
+        if (widget.hint != null) StatusNote(icon: Icons.info_outline, title: widget.hint!),
+        // 지금 잔액을 먼저, 크게. 모르면 비워 두고 나중에 맞춘다.
+        AmountField(
+          fieldKey: const ValueKey('wallet-opening'),
+          controller: _opening,
+          currency: _currency,
+          large: true,
+          label: isCard ? tr('아직 안 낸 카드값(선택)') : tr('지금 잔액(선택)'),
+          errorText: _amountError,
+          helperText: tr('모르면 비워 두세요. 나중에 거래로 맞출 수 있어요. 앱은 예시 잔액을 미리 넣지 않아요.'),
+        ),
         TextField(
           key: const ValueKey('wallet-name'),
           controller: _name,
@@ -245,14 +270,6 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
           showSelectedIcon: false,
           onSelectionChanged: (s) => setState(() => _currency = s.first),
         ),
-        AmountField(
-          fieldKey: const ValueKey('wallet-opening'),
-          controller: _opening,
-          currency: _currency,
-          label: isCard ? tr('아직 안 낸 카드값(선택)') : tr('지금 잔액(선택)'),
-          errorText: _amountError,
-          helperText: tr('모르면 비워 두세요. 나중에 거래로 맞출 수 있어요. 앱은 예시 잔액을 미리 넣지 않아요.'),
-        ),
         if (isCard)
           Picker<int?>(
             label: tr('매월 결제일'),
@@ -262,7 +279,7 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
             helperText: tr('결제일을 넣으면 아직 안 낸 카드값이 그날 나가는 돈으로 재무계획에 들어가요.'),
           ),
         if (_currency != Currency.jpy)
-          StatusNote(title: tr('원화 지갑은 엔화 예측과 따로 봐요'), body: tr('원화가 있어도 엔화로 바꾸기 전에는 일본에서 낼 수 있는 돈으로 계산하지 않아요.')),
+          StatusNote(title: tr('엔화 예상 잔액에는 포함되지 않아요'), body: tr('원화가 있어도 엔화로 바꾸기 전에는 일본에서 낼 수 있는 돈으로 계산하지 않아요.')),
         if (_error != null) StatusNote(tone: Tone.warn, icon: Icons.error_outline, title: tr('만들지 못했어요'), body: _error),
       ],
     );

@@ -11,6 +11,7 @@ import '../../domain/report.dart';
 import '../../i18n/i18n.dart';
 import '../../state/providers.dart';
 import '../format.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -111,40 +112,42 @@ class _ReportPageState extends ConsumerState<ReportPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-        children: [
-          Wrap(
-            spacing: Space.s,
-            runSpacing: Space.s,
-            children: [
-              for (final r in ReportRange.values)
-                ChoiceChip(
-                  key: ValueKey('range-${r.name}'),
-                  label: Text(r.label),
-                  selected: r == _range,
-                  onSelected: (_) => setState(() => _range = r),
-                ),
-            ],
-          ),
-          const SizedBox(height: Space.s),
-          Text(fmtRange(from, toExclusive.addDays(-1)), style: Theme.of(context).textTheme.bodySmall),
-          AsyncBody<PeriodReport>(
-            value: report,
-            builder: (r) => _ReportBody(report: r, today: today),
-          ),
-          const SizedBox(height: Space.l),
-          Builder(
-            builder: (button) => AppButton(
-              label: tr('이 기간 거래를 CSV로 내보내기'),
-              icon: Icons.table_view_outlined,
-              kind: AppButtonKind.neutral,
-              expand: true,
-              busy: _exporting,
-              onPressed: () => _export(from, toExclusive, globalRectOf(button)),
+      body: LayoutBuilder(
+        builder: (context, frame) => ListView(
+          padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+          children: [
+            Wrap(
+              spacing: Space.s,
+              runSpacing: Space.s,
+              children: [
+                for (final r in ReportRange.values)
+                  ChoiceChip(
+                    key: ValueKey('range-${r.name}'),
+                    label: Text(r.label),
+                    selected: r == _range,
+                    onSelected: (_) => setState(() => _range = r),
+                  ),
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: Space.s),
+            Text(fmtRange(from, toExclusive.addDays(-1)), style: Theme.of(context).textTheme.bodySmall),
+            AsyncBody<PeriodReport>(
+              value: report,
+              builder: (r) => _ReportBody(report: r, today: today),
+            ),
+            const SizedBox(height: Space.l),
+            Builder(
+              builder: (button) => AppButton(
+                label: tr('이 기간 거래를 CSV로 내보내기'),
+                icon: Icons.table_view_outlined,
+                kind: AppButtonKind.neutral,
+                expand: true,
+                busy: _exporting,
+                onPressed: () => _export(from, toExclusive, globalRectOf(button)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -346,41 +349,43 @@ class CategoryEntriesPage extends ConsumerWidget {
       appBar: AppBar(title: Text(category.label)),
       body: AsyncBody<List<EntryView>>(
         value: entries,
-        builder: (list) => ListView(
-          padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-          children: [
-            Text(
-              tr('{range} · {n}건', {'range': fmtRange(from, toExclusive.addDays(-1)), 'n': list.length}),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: Space.s),
-            if (list.isEmpty)
-              EmptyState(dense: true, icon: Icons.receipt_long_outlined, title: tr('이 기간에 이 분류 거래가 없어요.'))
-            else
-              RowCard(
-                children: [
-                  for (final (i, e) in list.indexed)
-                    Opacity(
-                      opacity: e.isReversed || e.kind == EntryKind.reversal ? 0.55 : 1,
-                      child: RowItem(
-                        key: ValueKey('cat-entry-${e.id}'),
-                        divider: i < list.length - 1,
-                        title: e.memo.isEmpty ? e.subtitle : e.memo,
-                        subtitle: [fmtDate(e.eventDate, today: today), if (e.memo.isNotEmpty) e.subtitle].join(' · '),
-                        badges: [
-                          if (e.isReversed) StatusChip(tr('취소됨'), tone: Tone.off),
-                          if (e.kind == EntryKind.reversal) StatusChip(tr('취소 기록'), tone: Tone.off),
-                        ],
-                        trailing: Money(
-                          e.postings.where((p) => p.systemKey == systemKey).fold(0, (s, p) => s + p.signedMinor) *
-                              (category.isIncome ? -1 : 1),
-                          Currency.jpy,
+        builder: (list) => LayoutBuilder(
+          builder: (context, frame) => ListView(
+            padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+            children: [
+              Text(
+                tr('{range} · {n}건', {'range': fmtRange(from, toExclusive.addDays(-1)), 'n': list.length}),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: Space.s),
+              if (list.isEmpty)
+                EmptyState(dense: true, icon: Icons.receipt_long_outlined, title: tr('이 기간에 이 분류 거래가 없어요.'))
+              else
+                RowCard(
+                  children: [
+                    for (final (i, e) in list.indexed)
+                      Opacity(
+                        opacity: e.isReversed || e.kind == EntryKind.reversal ? 0.55 : 1,
+                        child: RowItem(
+                          key: ValueKey('cat-entry-${e.id}'),
+                          divider: i < list.length - 1,
+                          title: e.memo.isEmpty ? e.subtitle : e.memo,
+                          subtitle: [fmtDate(e.eventDate, today: today), if (e.memo.isNotEmpty) e.subtitle].join(' · '),
+                          badges: [
+                            if (e.isReversed) StatusChip(tr('취소됨'), tone: Tone.off),
+                            if (e.kind == EntryKind.reversal) StatusChip(tr('취소 기록'), tone: Tone.off),
+                          ],
+                          trailing: Money(
+                            e.postings.where((p) => p.systemKey == systemKey).fold(0, (s, p) => s + p.signedMinor) *
+                                (category.isIncome ? -1 : 1),
+                            Currency.jpy,
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-          ],
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );

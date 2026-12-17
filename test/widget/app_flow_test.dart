@@ -7,6 +7,7 @@ import 'package:yenmate/domain/ledger.dart';
 import 'package:yenmate/domain/local_date.dart';
 import 'package:yenmate/domain/money.dart';
 import 'package:yenmate/domain/worktime.dart';
+import 'package:yenmate/ui/app.dart';
 
 import '../support/app_driver.dart';
 import '../support/harness.dart';
@@ -31,18 +32,19 @@ void main() {
     await tester.enterText(byKey('onboarding-tuition'), '350000');
     await tapAndSettle(tester, byKey('onboarding-finish'));
 
-    // 홈: 지금 쓸 수 있는 돈 → 다음 학비를 내고 남는 돈 → 다음 급여일 순서
+    // 홈: 지금 쓸 수 있는 돈 → 학비 납부 전후 → 필요할 때 설정해요 순서
     expect(inside('home-available', find.text('320,000')), findsOneWidget);
-    expect(inside('home-tuition', find.text('−30,000엔')), findsOneWidget);
-    expect(inside('home-tuition', find.text('모자라요')), findsOneWidget);
-    expect(inside('home-tuition', find.textContaining('5월 19일 (수)')), findsOneWidget, reason: '기본 납부일은 30일 뒤');
-    expect(inside('home-tuition', find.text('5월 19일에 학비를 내면 3만 엔이 부족해요.')), findsOneWidget);
-    expect(inside('home-payday', find.text('아직 몰라요')), findsOneWidget);
-    expect(inside('home-payday', find.text('근무·급여 탭에서 근무처와 급여일을 넣어 주세요.')), findsOneWidget);
+    expect(inside('home-upcoming', find.text('학비 납부 전후')), findsOneWidget);
+    expect(inside('home-upcoming', find.text('5.19')), findsOneWidget, reason: '기본 납부일은 30일 뒤');
+    expect(inside('home-after', find.text('5.19 학비 납부 후 예상')), findsOneWidget);
+    expect(inside('home-after', find.text('−30,000엔')), findsOneWidget);
+    expect(inside('home-shortfall', find.text('5월 19일에 30,000엔이 부족할 수 있어요')), findsOneWidget);
+    expect(inside('home-setup-payday', find.text('급여일 미등록')), findsOneWidget);
+    expect(byKey('home-setup-tuition'), findsNothing, reason: '넣은 학비는 설정 목록에서 빠진다');
     final y1 = tester.getTopLeft(byKey('home-available')).dy;
-    final y2 = tester.getTopLeft(byKey('home-tuition')).dy;
-    final y3 = tester.getTopLeft(byKey('home-payday')).dy;
-    expect(y1 < y2 && y2 < y3, isTrue, reason: '홈 카드 순서');
+    final y2 = tester.getTopLeft(byKey('home-upcoming')).dy;
+    final y3 = tester.getTopLeft(byKey('home-setup')).dy;
+    expect(y1 < y2 && y2 < y3, isTrue, reason: '홈 구역 순서');
 
     // 원화는 엔화 예측에 넣지 않고 따로 보여준다. 부족분의 원화 환산은 조회한 환율로 계산.
     expect(find.text('500,000원'), findsOneWidget);
@@ -60,7 +62,7 @@ void main() {
     expect((await h.plans.items()).single.expected, 350000);
   });
 
-  testWidgets('홈: 잔액 32만·4/20 학비 35만·4/25 급여 6만 → 학비 뒤 −3만, 다음 급여일 4/25, 입금 뒤 3만', (tester) async {
+  testWidgets('홈: 잔액 32만·4/20 학비 35만·4/25 급여 6만 → 학비 뒤 −3만, 재무계획에서 25일 입금 뒤 3만', (tester) async {
     final db = openMemoryDb();
     addTearDown(db.close);
     final h = repos(db);
@@ -83,11 +85,12 @@ void main() {
     await pumpApp(tester, db);
 
     expect(inside('home-available', find.text('320,000')), findsOneWidget);
-    expect(inside('home-tuition', find.text('−30,000엔')), findsOneWidget);
-    expect(inside('home-tuition', find.textContaining('4월 20일 (화) 학비 350,000엔 낸 뒤')), findsOneWidget);
-    expect(find.text('4월 20일에 학비를 내면 3만 엔이 부족해요.'), findsOneWidget);
-    expect(inside('home-payday', find.text('4월 25일 (일)')), findsOneWidget);
-    expect(inside('home-payday', find.text('카페 급여 예상 60,000엔 · 받은 뒤 예상 잔액 30,000엔')), findsOneWidget);
+    expect(inside('home-upcoming', find.text('학비')), findsOneWidget);
+    expect(inside('home-upcoming', find.text('−350,000엔')), findsOneWidget);
+    expect(inside('home-after', find.text('4.20 학비 납부 후 예상')), findsOneWidget);
+    expect(inside('home-after', find.text('−30,000엔')), findsOneWidget);
+    expect(inside('home-shortfall', find.text('4월 20일에 30,000엔이 부족할 수 있어요')), findsOneWidget);
+    expect(byKey('home-setup-payday'), findsNothing, reason: '급여 예정이 있으면 설정 목록에서 빠진다');
 
     // 재무계획: 최소 추가 필요액 30,000엔, 20일 −30,000, 25일 +30,000
     await tapAndSettle(tester, byKey('tab-재무계획'));
@@ -112,8 +115,9 @@ void main() {
     await tester.enterText(byKey('entry-amount'), '3000');
     await tester.pumpAndSettle();
     expect(find.textContaining('카드값을 내도 식비는 다시 늘지 않아요'), findsOneWidget);
+    expect(find.text('지출 저장'), findsOneWidget, reason: '저장 버튼은 무엇을 저장하는지 말한다');
     await tapAndSettle(tester, byKey('entry-save'));
-    expect(find.text('지출을 저장했어요'), findsOneWidget);
+    expect(find.text('식비 3,000엔을 기록했어요'), findsOneWidget);
     expect(inside('cat-식비-JPY', find.text('3,000엔')), findsOneWidget);
     expect(inside('ledger-expense', find.text('3,000')), findsOneWidget);
     expect(await h.balanceOf(card), 3000);
@@ -126,7 +130,7 @@ void main() {
     await tester.enterText(byKey('entry-amount'), '3000');
     await tester.pumpAndSettle();
     await tapAndSettle(tester, byKey('entry-save'));
-    expect(find.text('이체를 저장했어요'), findsOneWidget);
+    expect(find.text('이체를 기록했어요'), findsOneWidget);
 
     expect(inside('cat-식비-JPY', find.text('3,000엔')), findsOneWidget, reason: '카드대금 납부는 비용이 아니다');
     expect(inside('ledger-expense', find.text('3,000')), findsOneWidget);
@@ -359,6 +363,7 @@ void main() {
     await pumpApp(tester, db);
 
     expect(find.text('시작하기'), findsOneWidget);
+    await tapAndSettle(tester, byKey('onboarding-lang'));
     await tapAndSettle(tester, byKey('onboarding-lang-en'));
     expect(find.text('Get started'), findsOneWidget);
     expect(find.text('시작하기'), findsNothing);
@@ -370,23 +375,19 @@ void main() {
     await tester.enterText(byKey('onboarding-tuition'), '350000');
     await tapAndSettle(tester, byKey('onboarding-finish'));
 
-    expect(find.text('Ledger'), findsOneWidget);
+    expect(find.descendant(of: find.byType(YenNavBar), matching: find.text('Ledger')), findsOneWidget);
     expect(inside('home-available', find.text('320,000')), findsOneWidget);
-    expect(inside('home-tuition', find.text('−¥30,000')), findsOneWidget);
-    expect(inside('home-tuition', find.text('Short')), findsOneWidget);
-    expect(inside('home-tuition', find.textContaining('May 19 (Wed)')), findsOneWidget);
-    expect(
-      inside('home-tuition', find.text('If you pay Tuition on May 19, you will be ¥30,000 short.')),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Tokyo time'), findsOneWidget);
+    expect(inside('home-after', find.text('−¥30,000')), findsOneWidget);
+    expect(inside('home-upcoming', find.text('5/19')), findsOneWidget);
+    expect(inside('home-shortfall', find.text('You may be ¥30,000 short on May 19')), findsOneWidget);
+    expect(find.text('Apr 19 (Mon) · Tokyo'), findsOneWidget, reason: '도쿄 날짜');
     expect(find.textContaining(RegExp('[가-힣]')), findsNothing, reason: '홈에 한국어가 남지 않는다');
 
     // 다시 켜도 고른 언어로 뜬다.
     await tester.pumpWidget(const SizedBox());
     await pumpApp(tester, db);
-    expect(find.text('Ledger'), findsOneWidget);
-    expect(inside('home-tuition', find.text('−¥30,000')), findsOneWidget);
+    expect(find.descendant(of: find.byType(YenNavBar), matching: find.text('Ledger')), findsOneWidget);
+    expect(inside('home-after', find.text('−¥30,000')), findsOneWidget);
   });
 
   testWidgets('설정 언어: 한국어→일본어→영어로 바꿔도 잔액·기록은 그대로고, 부족 경고는 같은 아이콘·같은 뜻으로 나온다', (tester) async {
@@ -416,33 +417,33 @@ void main() {
     final before = await snapshot();
     await pumpApp(tester, db);
 
-    final warnIcons = inside('home-tuition', find.byIcon(Icons.warning_amber_rounded));
+    final warnIcons = inside('home-upcoming', find.byIcon(Icons.warning_amber_rounded));
     int? koIcons;
-    void expectShort(String amount, String chip) {
+    void expectShort(String amount, String sentence) {
       expect(inside('home-available', find.text('318,800')), findsOneWidget);
-      expect(inside('home-tuition', find.text(amount)), findsOneWidget);
-      expect(inside('home-tuition', find.text(chip)), findsOneWidget);
+      expect(inside('home-after', find.text(amount)), findsOneWidget);
+      expect(inside('home-shortfall', find.text(sentence)), findsOneWidget);
       final icons = tester.widgetList(warnIcons).length;
       expect(icons, greaterThan(0));
       expect(icons, koIcons ??= icons, reason: '경고 아이콘은 언어와 상관없이 같다');
     }
 
-    expectShort('−31,200엔', '모자라요');
+    expectShort('−31,200엔', '4월 20일에 31,200엔이 부족할 수 있어요');
 
     await tapAndSettle(tester, byKey('open-settings'));
     await tapAndSettle(tester, byKey('lang-ja'));
     // 설정 목록이 화면보다 길어서, 누르기 전에 목록이 조금 내려가 맨 위 제목이 화면 밖에 있을 수 있다.
     expect(find.text('言語', skipOffstage: false), findsOneWidget);
     await tapAndSettle(tester, find.byTooltip('戻る'));
-    expect(find.text('家計簿'), findsOneWidget);
-    expectShort('−31,200円', '足りません');
+    expect(find.descendant(of: find.byType(YenNavBar), matching: find.text('家計簿')), findsOneWidget);
+    expectShort('−31,200円', '4月20日に31,200円不足する可能性があります');
 
     await tapAndSettle(tester, byKey('open-settings'));
     await tapAndSettle(tester, byKey('lang-en'));
     expect(find.text('Language', skipOffstage: false), findsOneWidget);
     await tapAndSettle(tester, find.byTooltip('Back'));
-    expect(find.text('Ledger'), findsOneWidget);
-    expectShort('−¥31,200', 'Short');
+    expect(find.descendant(of: find.byType(YenNavBar), matching: find.text('Ledger')), findsOneWidget);
+    expectShort('−¥31,200', 'You may be ¥31,200 short on Apr 20');
 
     // 가계부: 분류는 영어로 보이지만 저장된 이름(한국어)은 바뀌지 않는다.
     await tapAndSettle(tester, byKey('tab-가계부'));

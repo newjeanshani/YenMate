@@ -10,6 +10,7 @@ import '../../domain/report.dart';
 import '../../i18n/i18n.dart';
 import '../../state/providers.dart';
 import '../format.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/category_icons.dart';
 import '../widgets/common.dart';
@@ -32,7 +33,6 @@ class LedgerPage extends ConsumerStatefulWidget {
 }
 
 class _LedgerPageState extends ConsumerState<LedgerPage> {
-  LocalDate? _month;
   _Kind _kind = _Kind.all;
   _View _view = _View.list;
 
@@ -48,10 +48,10 @@ class _LedgerPageState extends ConsumerState<LedgerPage> {
     super.dispose();
   }
 
-  void _setMonth(LocalDate month) => setState(() {
-    _month = month;
-    _day = null;
-  });
+  void _setMonth(LocalDate month) {
+    ref.read(ledgerMonthProvider.notifier).set(month);
+    setState(() => _day = null);
+  }
 
   void _toggleSearch() => setState(() {
     _searching = !_searching;
@@ -78,32 +78,34 @@ class _LedgerPageState extends ConsumerState<LedgerPage> {
   @override
   Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
-    final month = _month ?? today.firstOfMonth;
+    final month = ref.watch(ledgerMonthProvider) ?? today.firstOfMonth;
     final data = ref.watch(monthLedgerProvider(month));
     return SafeArea(
-      child: ListView(
-        key: const PageStorageKey('ledger'),
-        padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, 96),
-        children: [
-          PageHeader(
-            title: tr('가계부'),
-            actions: [
-              IconButton(
-                key: const ValueKey('ledger-search'),
-                tooltip: _searching ? tr('찾기 닫기') : tr('거래 찾기'),
-                onPressed: _toggleSearch,
-                icon: Icon(_searching ? Icons.search_off : Icons.search),
-              ),
-            ],
-          ),
-          _MonthSwitcher(
-            month: month,
-            onPrevious: () => _setMonth(month.addMonthsClamped(-1)),
-            onNext: month.isBefore(today.firstOfMonth) ? () => _setMonth(month.addMonthsClamped(1)) : null,
-          ),
-          const SizedBox(height: Space.s),
-          AsyncBody<MonthLedger>(value: data, builder: (m) => _body(context, m, today)),
-        ],
+      child: LayoutBuilder(
+        builder: (context, frame) => ListView(
+          key: const PageStorageKey('ledger'),
+          padding: framePadding(frame.maxWidth, Frame.body, bottom: 96),
+          children: [
+            PageHeader(
+              title: tr('가계부'),
+              actions: [
+                IconButton(
+                  key: const ValueKey('ledger-search'),
+                  tooltip: _searching ? tr('찾기 닫기') : tr('거래 찾기'),
+                  onPressed: _toggleSearch,
+                  icon: Icon(_searching ? Icons.search_off : Icons.search),
+                ),
+              ],
+            ),
+            _MonthSwitcher(
+              month: month,
+              onPrevious: () => _setMonth(month.addMonthsClamped(-1)),
+              onNext: month.isBefore(today.firstOfMonth) ? () => _setMonth(month.addMonthsClamped(1)) : null,
+            ),
+            const SizedBox(height: Space.s),
+            AsyncBody<MonthLedger>(value: data, builder: (m) => _body(context, m, today)),
+          ],
+        ),
       ),
     );
   }
@@ -124,22 +126,29 @@ class _LedgerPageState extends ConsumerState<LedgerPage> {
         _CategoryTotals(month: m),
         AppSectionHeader(
           tr('거래'),
-          trailing: SegmentedButton<_View>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: _View.list, icon: const Icon(Icons.view_list_outlined), tooltip: tr('목록으로 보기')),
-              ButtonSegment(
-                value: _View.calendar,
-                icon: const Icon(Icons.calendar_month_outlined),
-                tooltip: tr('달력으로 보기'),
-              ),
-            ],
-            selected: {_view},
-            onSelectionChanged: (v) => setState(() {
-              _view = v.single;
-              _day = null;
-            }),
-          ),
+          // 거래가 하나도 없으면 보기 전환·필터 없이 '첫 거래 기록하기' 하나만 둔다.
+          trailing: m.entries.isEmpty
+              ? null
+              : SegmentedButton<_View>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: _View.list,
+                      icon: const Icon(Icons.view_list_outlined),
+                      tooltip: tr('목록으로 보기'),
+                    ),
+                    ButtonSegment(
+                      value: _View.calendar,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      tooltip: tr('달력으로 보기'),
+                    ),
+                  ],
+                  selected: {_view},
+                  onSelectionChanged: (v) => setState(() {
+                    _view = v.single;
+                    _day = null;
+                  }),
+                ),
         ),
         if (_searching) ...[
           const SizedBox(height: Space.xs),
@@ -150,26 +159,28 @@ class _LedgerPageState extends ConsumerState<LedgerPage> {
             onChanged: (v) => setState(() => _query = v),
           ),
         ],
-        const SizedBox(height: Space.s),
-        Wrap(
-          spacing: Space.s,
-          runSpacing: Space.xs,
-          children: [
-            for (final (kind, label) in [
-              (_Kind.all, tr('전체')),
-              (_Kind.expense, tr('지출')),
-              (_Kind.income, tr('수입')),
-              (_Kind.moves, tr('이체·환전')),
-            ])
-              ChoiceChip(
-                key: ValueKey('ledger-filter-${kind.name}'),
-                label: Text(label),
-                selected: _kind == kind,
-                onSelected: (_) => setState(() => _kind = kind),
-              ),
-          ],
-        ),
-        if (_view == _View.calendar) ...[
+        if (m.entries.isNotEmpty) ...[
+          const SizedBox(height: Space.s),
+          Wrap(
+            spacing: Space.s,
+            runSpacing: Space.xs,
+            children: [
+              for (final (kind, label) in [
+                (_Kind.all, tr('전체')),
+                (_Kind.expense, tr('지출')),
+                (_Kind.income, tr('수입')),
+                (_Kind.moves, tr('이체·환전')),
+              ])
+                ChoiceChip(
+                  key: ValueKey('ledger-filter-${kind.name}'),
+                  label: Text(label),
+                  selected: _kind == kind,
+                  onSelected: (_) => setState(() => _kind = kind),
+                ),
+            ],
+          ),
+        ],
+        if (_view == _View.calendar && m.entries.isNotEmpty) ...[
           const SizedBox(height: Space.sm),
           _MonthCalendar(
             month: m,
@@ -181,9 +192,16 @@ class _LedgerPageState extends ConsumerState<LedgerPage> {
         ],
         if (m.entries.isEmpty)
           EmptyState(
+            key: const ValueKey('ledger-empty'),
+            dense: true,
             icon: Icons.receipt_long_outlined,
             title: tr('이 달에 기록한 거래가 없어요.'),
-            body: tr('아래 + 버튼으로 첫 거래를 적어 보세요.'),
+            action: AppButton(
+              key: const ValueKey('ledger-first-entry'),
+              label: tr('첫 거래 기록하기'),
+              icon: Icons.add,
+              onPressed: () => openPage<void>(context, (_) => const EntryFormPage()),
+            ),
           )
         else if (shown.isEmpty)
           EmptyState(
@@ -198,7 +216,8 @@ class _LedgerPageState extends ConsumerState<LedgerPage> {
                       _search.clear();
                       _query = '';
                     }),
-                    child: Text(tr('조건 지우기')),
+                    key: const ValueKey('ledger-filter-reset'),
+                    child: Text(tr('필터 초기화')),
                   )
                 : null,
           ),
@@ -312,22 +331,25 @@ class _Summary extends ConsumerWidget {
       footer: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: figure(
-                  tr('수입'),
-                  MoneyText(income, Currency.jpy, signed: true, style: TextStyle(color: c.income)),
+          // 거래가 없는 달은 수입·수입 − 지출이 모두 0이라 빼고, 아래 '첫 거래 기록하기'를 작은 화면에서도 첫 화면에 둔다.
+          if (month.entries.isNotEmpty) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: figure(
+                    tr('수입'),
+                    MoneyText(income, Currency.jpy, signed: true, style: TextStyle(color: c.income)),
+                  ),
                 ),
-              ),
-              Expanded(child: figure(tr('수입 − 지출'), MoneyText(income - expense, Currency.jpy, signed: true))),
+                Expanded(child: figure(tr('수입 − 지출'), MoneyText(income - expense, Currency.jpy, signed: true))),
+              ],
+            ),
+            if (otherCurrencies.isNotEmpty) ...[
+              const SizedBox(height: Space.s),
+              Text(tr('원화처럼 엔화가 아닌 거래는 분류별 합계에서 통화마다 따로 보여 줘요.'), style: text.bodySmall),
             ],
-          ),
-          if (otherCurrencies.isNotEmpty) ...[
-            const SizedBox(height: Space.s),
-            Text(tr('원화처럼 엔화가 아닌 거래는 분류별 합계에서 통화마다 따로 보여 줘요.'), style: text.bodySmall),
+            const SizedBox(height: Space.sm),
           ],
-          const SizedBox(height: Space.sm),
           const Divider(),
           Row(
             children: [
@@ -683,11 +705,14 @@ class _MonthCalendar extends StatelessWidget {
 }
 
 /// 가계부 탭의 + 버튼.
-class LedgerFab extends StatelessWidget {
+class LedgerFab extends ConsumerWidget {
   const LedgerFab({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final month = ref.watch(ledgerMonthProvider) ?? ref.watch(todayProvider).firstOfMonth;
+    // 보고 있는 달에 거래가 하나도 없으면 목록 가운데의 '첫 거래 기록하기' 하나만 둔다.
+    if (ref.watch(monthLedgerProvider(month)).value?.entries.isEmpty ?? false) return const SizedBox.shrink();
     return FloatingActionButton.extended(
       heroTag: 'ledger-fab',
       key: const ValueKey('add-entry'),

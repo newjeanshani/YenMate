@@ -54,7 +54,7 @@ class ScenarioSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionTitle(
-          tr('이런 일이 생기면'),
+          tr('조건을 바꿔 계산하기'),
           trailing: saved.isEmpty
               ? null
               : TextButton(
@@ -87,6 +87,7 @@ class ScenarioSection extends ConsumerWidget {
               conflicted: outcome.conflicts.any((x) => x.second.id == c.id),
               words: words,
               jobs: jobs,
+              onRemove: () => _remove(context, ref, c),
             ),
           Wrap(
             spacing: Space.s,
@@ -209,7 +210,26 @@ class ScenarioSection extends ConsumerWidget {
         ],
       ),
     );
-    if (ok == true) await ref.read(scenarioDraftProvider.notifier).replace(const []);
+    if (ok == true && context.mounted) {
+      await _keepTopInView(context, () => ref.read(scenarioDraftProvider.notifier).replace(const []));
+    }
+  }
+
+  Future<void> _remove(BuildContext context, WidgetRef ref, ScenarioCondition condition) async {
+    final notifier = ref.read(scenarioDraftProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final before = [...?ref.read(scenarioDraftProvider).value];
+    Future<void> change() => notifier.remove(condition.id);
+    // 마지막 조건이면 처음 고르는 목록으로 돌아가므로 이 구역을 화면에 남긴다.
+    await (before.length == 1 ? _keepTopInView(context, change) : change());
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(tr('조건을 지웠어요')),
+          action: SnackBarAction(label: tr('되돌리기'), onPressed: () => notifier.replace(before)),
+        ),
+      );
   }
 
   Future<void> _openSaved(BuildContext context, WidgetRef ref) => showModalBottomSheet<void>(
@@ -377,6 +397,7 @@ class _ConditionCard extends ConsumerWidget {
     required this.conflicted,
     required this.words,
     required this.jobs,
+    required this.onRemove,
   });
 
   final ScenarioCondition condition;
@@ -384,6 +405,7 @@ class _ConditionCard extends ConsumerWidget {
   final bool conflicted;
   final ScenarioWords words;
   final List<Job> jobs;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -450,7 +472,7 @@ class _ConditionCard extends ConsumerWidget {
                 ),
                 TextButton(
                   key: ValueKey('scenario-remove-$id'),
-                  onPressed: () => _remove(context, ref),
+                  onPressed: onRemove,
                   child: Text(tr('지우기'), semanticsLabel: tr('{title} 조건 지우기', {'title': title})),
                 ),
                 const SizedBox(width: 4),
@@ -496,21 +518,6 @@ class _ConditionCard extends ConsumerWidget {
       ),
       _ => null,
     };
-  }
-
-  Future<void> _remove(BuildContext context, WidgetRef ref) async {
-    final notifier = ref.read(scenarioDraftProvider.notifier);
-    final messenger = ScaffoldMessenger.of(context);
-    final before = [...?ref.read(scenarioDraftProvider).value];
-    await notifier.remove(condition.id);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(tr('조건을 지웠어요')),
-          action: SnackBarAction(label: tr('되돌리기'), onPressed: () => notifier.replace(before)),
-        ),
-      );
   }
 }
 
@@ -569,6 +576,9 @@ class _ResultCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // 계산만 해 본 결과라는 표시. 가계부·근무·예정은 그대로다.
+            const Align(alignment: AlignmentDirectional.centerStart, child: _PreviewChip()),
+            const SizedBox(height: Space.s),
             Semantics(
               liveRegion: true,
               child: Text(
@@ -697,4 +707,43 @@ class _Row {
   final String before;
   final String after;
   final String? afterNote;
+}
+
+class _PreviewChip extends StatelessWidget {
+  const _PreviewChip();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: tr('미리보기: 가계부·근무·예정은 바뀌지 않아요'),
+    child: ExcludeSemantics(
+      child: StatusChip(tr('미리보기'), key: const ValueKey('scenario-preview'), icon: Icons.visibility_outlined),
+    ),
+  );
+}
+
+/// 조건이 모두 빠지면 결과·조건 카드가 사라지면서 아래 구역(생활비 예상)이 화면으로 올라와,
+/// 처음 고르는 목록이 화면 위로 밀려난다. 바꾸기 전에 [section] 맨 위의 스크롤 위치를 재 두고,
+/// 바뀐 뒤 화면이 그보다 아래에 있으면 거기로 돌아간다. 구역 위쪽 내용은 그대로라 그 위치는 바뀌지 않고,
+/// 긴 목록이 화면 밖 항목을 다시 만들어도 스크롤 위치는 남는다.
+Future<void> _keepTopInView(BuildContext section, Future<void> Function() change) {
+  final scrollable = Scrollable.maybeOf(section);
+  final box = section.findRenderObject();
+  final viewport = scrollable?.context.findRenderObject();
+  double? top;
+  if (scrollable != null && box is RenderBox && box.attached && viewport is RenderBox && viewport.attached) {
+    top = scrollable.position.pixels + box.localToGlobal(Offset.zero).dy - viewport.localToGlobal(Offset.zero).dy;
+  }
+  // 상태는 change() 첫머리에서 바로 바뀌므로, 다음 화면을 그린 직후에 위치를 맞춘다.
+  final done = change();
+  final position = scrollable?.position;
+  if (top != null && position != null) {
+    final target = top;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (position.hasPixels && position.pixels > target) {
+        position.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent).toDouble());
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+  return done;
 }

@@ -12,6 +12,7 @@ import '../../domain/worktime.dart';
 import '../../state/providers.dart';
 import '../format.dart';
 import '../i18n.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
@@ -31,31 +32,33 @@ class WorkPage extends ConsumerWidget {
     final monday = ref.watch(workMondayProvider) ?? today.mondayOfWeek;
     final week = ref.watch(workWeekProvider(monday));
     return SafeArea(
-      child: ListView(
-        key: const PageStorageKey('work'),
-        padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, 96),
-        children: [
-          PageHeader(
-            title: tr('근무·급여'),
-            overline: tr('{range} · 도쿄 날짜로 7일', {'range': fmtRange(monday, monday.addDays(6))}),
-            actions: [
-              IconButton(
-                tooltip: tr('이전 주'),
-                onPressed: () => ref.read(workMondayProvider.notifier).set(monday.addDays(-7)),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              IconButton(
-                tooltip: tr('다음 주'),
-                onPressed: () => ref.read(workMondayProvider.notifier).set(monday.addDays(7)),
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-          AsyncBody<WorkWeek>(
-            value: week,
-            builder: (w) => _WeekBody(week: w, today: today),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, frame) => ListView(
+          key: const PageStorageKey('work'),
+          padding: framePadding(frame.maxWidth, Frame.body, bottom: 96),
+          children: [
+            PageHeader(
+              title: tr('근무·급여'),
+              overline: tr('{range} · 도쿄 날짜로 7일', {'range': fmtRange(monday, monday.addDays(6))}),
+              actions: [
+                IconButton(
+                  tooltip: tr('이전 주'),
+                  onPressed: () => ref.read(workMondayProvider.notifier).set(monday.addDays(-7)),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                IconButton(
+                  tooltip: tr('다음 주'),
+                  onPressed: () => ref.read(workMondayProvider.notifier).set(monday.addDays(7)),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            AsyncBody<WorkWeek>(
+              value: week,
+              builder: (w) => _WeekBody(week: w, today: today),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -82,7 +85,8 @@ class WorkFab extends ConsumerWidget {
               ),
             ),
       icon: const Icon(Icons.add),
-      label: Text(jobs.isEmpty ? tr('근무처 추가') : tr('근무 추가')),
+      // 근무처가 없으면 근무처 추가가 유일한 행동, 있으면 근무 기록이 핵심 행동.
+      label: Text(jobs.isEmpty ? tr('근무처 추가') : tr('근무 기록')),
     );
   }
 }
@@ -114,20 +118,23 @@ class _WeekBody extends ConsumerWidget {
         ),
         const SizedBox(height: Space.m),
         const PermitCard(),
+        // 근무처가 없으면 아래 + 버튼(근무처 추가) 한 곳만 둔다. 있으면 두 번째 근무처를 여기서 더한다.
         SectionTitle(
           tr('근무처'),
-          trailing: TextButton.icon(
-            onPressed: () => openJobForm(context),
-            icon: const Icon(Icons.add),
-            label: Text(tr('근무처'), semanticsLabel: tr('근무처 추가')),
-          ),
+          trailing: week.jobs.isEmpty
+              ? null
+              : TextButton.icon(
+                  onPressed: () => openJobForm(context),
+                  icon: const Icon(Icons.add),
+                  label: Text(tr('근무처'), semanticsLabel: tr('근무처 추가')),
+                ),
         ),
         if (week.jobs.isEmpty)
           EmptyState(
             dense: true,
             icon: Icons.storefront_outlined,
             title: tr('근무처를 먼저 넣어 주세요'),
-            body: tr('시급과 매달 급여일도 같이 넣을 수 있어요.'),
+            body: tr('아래 근무처 추가에서 시급과 매달 급여일도 같이 넣을 수 있어요.'),
           ),
         if (week.jobs.isNotEmpty)
           RowCard(

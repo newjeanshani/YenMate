@@ -7,6 +7,7 @@ import '../../data/file_gateway.dart';
 import '../../state/providers.dart';
 import '../format.dart';
 import '../i18n.dart';
+import '../layout.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_pane.dart';
@@ -144,100 +145,102 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final busyNote = _busyNote;
     return Scaffold(
       appBar: AppBar(title: Text(tr('백업·복원'))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Space.side, 0, Space.side, Space.xl),
-        children: [
-          if (showWebStorageNotes) ...[
-            const SizedBox(height: Space.m),
-            StatusNote(
-              key: const ValueKey('backup-web-storage'),
-              icon: Icons.public_outlined,
-              title: tr('웹판 기록은 이 브라우저 안에만 있어요'),
-              body: tr(
-                '사이트 데이터를 지우면 기록도 함께 지워지고, 다른 기기나 브라우저와 자동으로 맞춰지지 않아요. 아이폰 사파리는 오래 열지 않은 사이트의 기록을 지울 수 있으니 홈 화면에 추가해 쓰고, 가끔 백업 파일을 만들어 두세요.',
+      body: LayoutBuilder(
+        builder: (context, frame) => ListView(
+          padding: framePadding(frame.maxWidth, Frame.body, bottom: Space.xl),
+          children: [
+            if (showWebStorageNotes) ...[
+              const SizedBox(height: Space.m),
+              StatusNote(
+                key: const ValueKey('backup-web-storage'),
+                icon: Icons.public_outlined,
+                title: tr('웹판 기록은 이 브라우저 안에만 있어요'),
+                body: tr(
+                  '사이트 데이터를 지우면 기록도 함께 지워지고, 다른 기기나 브라우저와 자동으로 맞춰지지 않아요. 아이폰 사파리는 오래 열지 않은 사이트의 기록을 지울 수 있으니 홈 화면에 추가해 쓰고, 가끔 백업 파일을 만들어 두세요.',
+                ),
               ),
-            ),
-          ],
-          SectionTitle(tr('백업 만들기')),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  tr('지갑, 거래, 예정, 근무, 세금, 여행 기록을 한 파일로 묶어 비밀번호로 잠가요. 파일은 내가 고른 곳에만 저장되고 앱이 따로 올리지 않아요.'),
-                  style: textTheme.bodyMedium,
-                ),
-                const SizedBox(height: Space.m),
-                // 카드 안이라 바탕 없이(상자 안에 상자를 만들지 않게).
-                StatusNote(
-                  plain: true,
-                  tone: Tone.warn,
-                  icon: Icons.key_off_outlined,
-                  title: tr('비밀번호를 잊으면 아무도 열 수 없어요'),
-                  body: tr('앱에도 비밀번호를 되찾는 방법이 없어요. 잊어버리지 않을 곳에 따로 적어 두세요.'),
-                ),
-                const SizedBox(height: Space.m),
-                Builder(
-                  builder: (button) => FilledButton.icon(
-                    key: const ValueKey('backup-create'),
-                    onPressed: busy == null ? () => _create(globalRectOf(button)) : null,
-                    icon: const Icon(Icons.lock_outline),
-                    label: Text(tr('백업 파일 만들기')),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SectionTitle(tr('백업에서 복원')),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  tr('복원하면 지금 앱에 있는 기록이 백업 파일 내용으로 모두 바뀌어요. 파일을 고르고 비밀번호를 넣으면, 바꾸기 전에 무엇이 들어 있는지 먼저 보여 드려요.'),
-                  style: textTheme.bodyMedium,
-                ),
-                const SizedBox(height: Space.m),
-                AppButton(
-                  key: const ValueKey('backup-restore'),
-                  label: tr('백업 파일 고르기'),
-                  icon: Icons.restore,
-                  kind: AppButtonKind.neutral,
-                  expand: true,
-                  onPressed: busy == null ? _restore : null,
-                ),
-              ],
-            ),
-          ),
-          if (busy != null) ...[
-            const SizedBox(height: Space.l),
-            // 화면 읽기 프로그램도 진행 상황을 바로 읽도록 liveRegion.
-            Semantics(
-              container: true,
-              liveRegion: true,
-              child: Row(
-                key: const ValueKey('backup-busy'),
-                crossAxisAlignment: CrossAxisAlignment.start,
+            ],
+            SectionTitle(tr('백업 만들기')),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)),
-                  const SizedBox(width: Space.m),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(busy, style: textTheme.bodyMedium),
-                        if (busyNote != null) ...[
-                          const SizedBox(height: 2),
-                          Text(busyNote, style: textTheme.bodySmall?.copyWith(color: context.colors.subInk)),
-                        ],
-                      ],
+                  Text(
+                    tr('지갑, 거래, 예정, 근무, 세금, 여행 기록을 한 파일로 묶어 비밀번호로 잠가요. 파일은 내가 고른 곳에만 저장되고 앱이 따로 올리지 않아요.'),
+                    style: textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: Space.m),
+                  // 카드 안이라 바탕 없이(상자 안에 상자를 만들지 않게).
+                  StatusNote(
+                    plain: true,
+                    tone: Tone.warn,
+                    icon: Icons.key_off_outlined,
+                    title: tr('비밀번호를 잊으면 아무도 열 수 없어요'),
+                    body: tr('앱에도 비밀번호를 되찾는 방법이 없어요. 잊어버리지 않을 곳에 따로 적어 두세요.'),
+                  ),
+                  const SizedBox(height: Space.m),
+                  Builder(
+                    builder: (button) => FilledButton.icon(
+                      key: const ValueKey('backup-create'),
+                      onPressed: busy == null ? () => _create(globalRectOf(button)) : null,
+                      icon: const Icon(Icons.lock_outline),
+                      label: Text(tr('백업 파일 만들기')),
                     ),
                   ),
                 ],
               ),
             ),
+            SectionTitle(tr('백업에서 복원')),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    tr('복원하면 지금 앱에 있는 기록이 백업 파일 내용으로 모두 바뀌어요. 파일을 고르고 비밀번호를 넣으면, 바꾸기 전에 무엇이 들어 있는지 먼저 보여 드려요.'),
+                    style: textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: Space.m),
+                  AppButton(
+                    key: const ValueKey('backup-restore'),
+                    label: tr('백업 파일 고르기'),
+                    icon: Icons.restore,
+                    kind: AppButtonKind.neutral,
+                    expand: true,
+                    onPressed: busy == null ? _restore : null,
+                  ),
+                ],
+              ),
+            ),
+            if (busy != null) ...[
+              const SizedBox(height: Space.l),
+              // 화면 읽기 프로그램도 진행 상황을 바로 읽도록 liveRegion.
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Row(
+                  key: const ValueKey('backup-busy'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                    const SizedBox(width: Space.m),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(busy, style: textTheme.bodyMedium),
+                          if (busyNote != null) ...[
+                            const SizedBox(height: 2),
+                            Text(busyNote, style: textTheme.bodySmall?.copyWith(color: context.colors.subInk)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

@@ -107,6 +107,16 @@ class WorkMonday extends Notifier<LocalDate?> {
 
 final workMondayProvider = NotifierProvider<WorkMonday, LocalDate?>(WorkMonday.new);
 
+/// 가계부에서 보고 있는 달(1일). null이면 이번 달. 가계부 + 버튼이 그 달이 비었는지 보려고 같이 읽는다.
+class LedgerMonth extends Notifier<LocalDate?> {
+  @override
+  LocalDate? build() => null;
+
+  void set(LocalDate month) => state = month;
+}
+
+final ledgerMonthProvider = NotifierProvider<LedgerMonth, LocalDate?>(LedgerMonth.new);
+
 class HideAmounts extends Notifier<bool> {
   @override
   bool build() => false;

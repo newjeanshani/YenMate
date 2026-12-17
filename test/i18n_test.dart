@@ -111,7 +111,7 @@ void main() {
 
   test('번역할 문구가 충분히 모였다(검사기 자체 확인)', () {
     expect(keys.length, greaterThan(700));
-    expect(keys, containsAll(['홈', '오늘 · 도쿄 시간', '식비', '학기 중 연속 7일 28시간']));
+    expect(keys, containsAll(['홈', '{date} · 도쿄', '식비', '학기 중 연속 7일 28시간']));
   });
 
   for (final (name, dict) in [('ja', jaStrings), ('en', enStrings)]) {

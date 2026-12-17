@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'web_fonts.dart';
 
-// YenMate 디자인 기준: 덜어 낸 화면. 따뜻한 회백색 바탕 위에 테두리 없는 흰 면, 차분한 녹색 한 가지,
-// 화면마다 크고 가는 주인공 숫자 하나, 고정폭 숫자, 곡률이 이어지는 매끈한 모서리.
+// YenMate 디자인 기준(2판): 밝은 회청색 바탕, 흰 면은 화면의 주인공 영역에만, 채운 파란 버튼은 한 작업 영역에 하나,
+// 입금·완료만 민트색. 화면마다 가장 먼저 읽히는 굵은 숫자 하나, 고정폭 숫자, 곡률이 이어지는 모서리.
 // 색을 고른 이유와 대비 계산은 docs/design/DESIGN_SYSTEM.md에 있다.
 
 /// 안내·표시의 성격. 색만으로 뜻을 전하지 않도록 늘 아이콘이나 글자와 함께 쓴다.
@@ -53,6 +53,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.info,
     required this.infoSoft,
     required this.focus,
+    required this.track,
   });
 
   /// 화면 바탕.
@@ -101,52 +102,57 @@ class AppColors extends ThemeExtension<AppColors> {
   /// 키보드 초점 표시.
   final Color focus;
 
+  /// 진행 막대의 바탕(채운 부분은 [toneAccent]).
+  final Color track;
+
   static const light = AppColors(
-    page: Color(0xFFF3F2EE),
+    page: Color(0xFFF4F7FB),
     paper: Color(0xFFFFFFFF),
-    sunken: Color(0xFFF0EDE6),
-    ink: Color(0xFF242824),
-    subInk: Color(0xFF646964),
-    line: Color(0xFFE5E3DD),
-    lineStrong: Color(0xFF8F8B82),
-    brand: Color(0xFF396653),
+    sunken: Color(0xFFEBF0F6),
+    ink: Color(0xFF152238),
+    subInk: Color(0xFF54657C),
+    line: Color(0xFFE5EAF1),
+    lineStrong: Color(0xFF7C8BA1),
+    brand: Color(0xFF1860E6),
     onBrand: Color(0xFFFFFFFF),
-    brandSoft: Color(0xFFDFEBE3),
-    onBrandSoft: Color(0xFF2B5141),
-    income: Color(0xFF2E7655),
-    incomeSoft: Color(0xFFE2EEE6),
-    danger: Color(0xFFAC4646),
-    dangerSoft: Color(0xFFF8E7E4),
-    warn: Color(0xFFAD7A2C),
-    warnInk: Color(0xFF85570F),
-    warnSoft: Color(0xFFF7EBD5),
-    info: Color(0xFF45698A),
-    infoSoft: Color(0xFFE5EDF3),
-    focus: Color(0xFFAD7A2C),
+    brandSoft: Color(0xFFEAF2FF),
+    onBrandSoft: Color(0xFF1450C2),
+    income: Color(0xFF087965),
+    incomeSoft: Color(0xFFDEF8EF),
+    danger: Color(0xFFBF3447),
+    dangerSoft: Color(0xFFFBEAEC),
+    warn: Color(0xFFB26800),
+    warnInk: Color(0xFF955000),
+    warnSoft: Color(0xFFFFF0DD),
+    info: Color(0xFF2B5D9E),
+    infoSoft: Color(0xFFE8F0FA),
+    focus: Color(0xFF1860E6),
+    track: Color(0xFFDCE7F9),
   );
 
   static const dark = AppColors(
-    page: Color(0xFF141614),
-    paper: Color(0xFF1C1F1C),
-    sunken: Color(0xFF252925),
-    ink: Color(0xFFECEDE8),
-    subInk: Color(0xFFA6ABA5),
-    line: Color(0xFF2F332F),
-    lineStrong: Color(0xFF6B706A),
-    brand: Color(0xFF8DC4A8),
-    onBrand: Color(0xFF10251B),
-    brandSoft: Color(0xFF233A2E),
-    onBrandSoft: Color(0xFFC2E2D0),
-    income: Color(0xFF7FCBA2),
-    incomeSoft: Color(0xFF1D3227),
-    danger: Color(0xFFEE9C94),
-    dangerSoft: Color(0xFF3E2523),
-    warn: Color(0xFFE2B565),
-    warnInk: Color(0xFFE2B565),
-    warnSoft: Color(0xFF3A2D17),
-    info: Color(0xFF99BCDB),
-    infoSoft: Color(0xFF1C2833),
-    focus: Color(0xFFE2B565),
+    page: Color(0xFF0F1521),
+    paper: Color(0xFF182131),
+    sunken: Color(0xFF222D3F),
+    ink: Color(0xFFE8EDF5),
+    subInk: Color(0xFFA3AFC1),
+    line: Color(0xFF263246),
+    lineStrong: Color(0xFF6C7C94),
+    brand: Color(0xFF82ACFF),
+    onBrand: Color(0xFF0B1A38),
+    brandSoft: Color(0xFF1C2D50),
+    onBrandSoft: Color(0xFFD2E2FF),
+    income: Color(0xFF4CCBAB),
+    incomeSoft: Color(0xFF12302A),
+    danger: Color(0xFFFF8F9D),
+    dangerSoft: Color(0xFF3B1E26),
+    warn: Color(0xFFE5A64C),
+    warnInk: Color(0xFFEDB660),
+    warnSoft: Color(0xFF352814),
+    info: Color(0xFF9EC2F7),
+    infoSoft: Color(0xFF1A2741),
+    focus: Color(0xFFEDB660),
+    track: Color(0xFF2A3A55),
   );
 
   static AppColors of(BuildContext context) => Theme.of(context).extension<AppColors>() ?? light;
@@ -194,6 +200,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? info,
     Color? infoSoft,
     Color? focus,
+    Color? track,
   }) => AppColors(
     page: page ?? this.page,
     paper: paper ?? this.paper,
@@ -216,6 +223,7 @@ class AppColors extends ThemeExtension<AppColors> {
     info: info ?? this.info,
     infoSoft: infoSoft ?? this.infoSoft,
     focus: focus ?? this.focus,
+    track: track ?? this.track,
   );
 
   @override
@@ -244,6 +252,7 @@ class AppColors extends ThemeExtension<AppColors> {
       info: l(info, other.info),
       infoSoft: l(infoSoft, other.infoSoft),
       focus: l(focus, other.focus),
+      track: l(track, other.track),
     );
   }
 }
@@ -253,7 +262,7 @@ extension AppThemeContext on BuildContext {
   TextTheme get textStyles => Theme.of(this).textTheme;
 }
 
-/// 간격. 4의 배수(화면 좌우 여백 20만 예외로 넉넉하게).
+/// 간격: 4·8·12·16·20·24·32만 쓴다(xxs·xxl은 예전 화면과 맞추는 예외).
 abstract final class Space {
   static const xxs = 2.0;
   static const xs = 4.0;
@@ -264,8 +273,13 @@ abstract final class Space {
   static const xl = 32.0;
   static const xxl = 48.0;
 
-  /// 화면 좌우 여백.
-  static const side = 20.0;
+  static const ml = 20.0;
+
+  /// 화면 좌우 여백(휴대폰).
+  static const side = 16.0;
+
+  /// 흰 면 안쪽 여백.
+  static const card = 20.0;
 
   /// 카드 모서리([Radii.card]와 같다).
   static const radius = Radii.card;
@@ -278,11 +292,11 @@ abstract final class Radii {
   /// 입력칸·버튼·분할 버튼.
   static const control = 14.0;
 
-  /// 카드.
-  static const card = 22.0;
+  /// 흰 면(대표 영역·카드).
+  static const card = 18.0;
 
   /// 아래에서 올라오는 시트·대화상자.
-  static const sheet = 28.0;
+  static const sheet = 24.0;
 }
 
 /// 곡률이 이어지는 모서리(초타원). iPhone 화면·앱 아이콘처럼 직선에서 곡선으로 끊김 없이 넘어간다.
@@ -294,8 +308,11 @@ const double minTouch = 48;
 
 /// 움직임. 짧고 감속하는 곡선 하나만 쓴다. 기기에서 동작 줄이기를 켜면 움직이지 않는다.
 abstract final class Motion {
-  static const fast = Duration(milliseconds: 180);
-  static const standard = Duration(milliseconds: 220);
+  /// 눌림.
+  static const fast = Duration(milliseconds: 120);
+
+  /// 시트·화면 전환.
+  static const standard = Duration(milliseconds: 200);
   static const slow = Duration(milliseconds: 250);
   static const curve = Curves.easeOutCubic;
 
@@ -310,30 +327,32 @@ abstract final class Motion {
 
 const tabularFigures = [FontFeature.tabularFigures()];
 
-/// 화면마다 하나뿐인 주인공 숫자. 크고 가늘게 써서 카드 안 숫자와 겨루지 않는다.
+/// 화면마다 하나뿐인 주인공 숫자(지금 쓸 수 있는 돈 등). 36–40, 굵기 750.
 const TextStyle heroAmountStyle = TextStyle(
-  fontSize: 52,
-  fontWeight: FontWeight.w300,
+  fontSize: 40,
+  fontWeight: FontWeight.w700,
+  fontVariations: [FontVariation.weight(750)],
   letterSpacing: -1.6,
-  height: 1.1,
+  height: 1.2,
   fontFeatures: tabularFigures,
 );
 
-/// 카드 안 대표 금액.
+/// 구역 안의 대표 금액(이번 달 지출 등).
 const TextStyle amountStyle = TextStyle(
-  fontSize: 34,
-  fontWeight: FontWeight.w600,
+  fontSize: 26,
+  fontWeight: FontWeight.w700,
+  fontVariations: [FontVariation.weight(750)],
   letterSpacing: -1.0,
-  height: 1.15,
+  height: 1.25,
   fontFeatures: tabularFigures,
 );
 
-/// 카드·요약 안의 금액.
+/// 요약 줄의 금액(학비 납부 후 예상 등).
 const TextStyle amountMediumStyle = TextStyle(
-  fontSize: 22,
-  fontWeight: FontWeight.w600,
+  fontSize: 21,
+  fontWeight: FontWeight.w700,
   letterSpacing: -0.5,
-  height: 1.25,
+  height: 1.3,
   fontFeatures: tabularFigures,
 );
 
@@ -409,22 +428,23 @@ ThemeData buildTheme(Brightness brightness, {AppFonts fonts = (family: null, fal
     fontFamilyFallback: fonts.fallback,
   );
 
-  // 한글·일본어는 자간을 벌리면 성글어 보여, Material 기본 자간(본문 +0.25~0.5)을 0으로 둔다.
+  // 한글·일본어는 자간을 벌리면 성글어 보여, Material 기본 자간(본문 +0.25~0.5)을 0 아래로 둔다.
+  // 큰 제목 26/1.3, 구역 18/1.4, 본문 16/1.5, 설명 14/1.5.
   final t = base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink);
   TextStyle? size(TextStyle? s, double fontSize, FontWeight weight, {double ls = 0, double? h, Color? color}) =>
       s?.copyWith(fontSize: fontSize, fontWeight: weight, letterSpacing: ls, height: h, color: color);
   final textTheme = t.copyWith(
-    displaySmall: size(t.displaySmall, 34, FontWeight.w700, ls: -1.0, h: 1.15),
-    headlineMedium: size(t.headlineMedium, 28, FontWeight.w700, ls: -0.7, h: 1.2),
-    headlineSmall: size(t.headlineSmall, 24, FontWeight.w700, ls: -0.5, h: 1.25),
-    titleLarge: size(t.titleLarge, 20, FontWeight.w700, ls: -0.3, h: 1.3),
-    titleMedium: size(t.titleMedium, 18, FontWeight.w700, ls: -0.2, h: 1.35),
-    titleSmall: size(t.titleSmall, 16, FontWeight.w600, h: 1.4),
-    bodyLarge: size(t.bodyLarge, 16, FontWeight.w400, h: 1.5),
-    bodyMedium: size(t.bodyMedium, 15, FontWeight.w400, h: 1.5),
-    bodySmall: size(t.bodySmall, 13, FontWeight.w400, h: 1.45, color: c.subInk),
-    labelLarge: size(t.labelLarge, 16, FontWeight.w600, h: 1.25),
-    labelMedium: size(t.labelMedium, 14, FontWeight.w600, h: 1.3),
+    displaySmall: size(t.displaySmall, 34, FontWeight.w700, ls: -1.2, h: 1.2),
+    headlineMedium: size(t.headlineMedium, 26, FontWeight.w700, ls: -1.0, h: 1.3),
+    headlineSmall: size(t.headlineSmall, 22, FontWeight.w700, ls: -0.7, h: 1.3),
+    titleLarge: size(t.titleLarge, 20, FontWeight.w700, ls: -0.5, h: 1.35),
+    titleMedium: size(t.titleMedium, 18, FontWeight.w700, ls: -0.5, h: 1.4),
+    titleSmall: size(t.titleSmall, 16, FontWeight.w600, ls: -0.2, h: 1.45),
+    bodyLarge: size(t.bodyLarge, 16, FontWeight.w400, ls: -0.2, h: 1.5),
+    bodyMedium: size(t.bodyMedium, 16, FontWeight.w400, ls: -0.2, h: 1.5),
+    bodySmall: size(t.bodySmall, 14, FontWeight.w400, ls: -0.1, h: 1.5, color: c.subInk),
+    labelLarge: size(t.labelLarge, 16, FontWeight.w600, ls: -0.2, h: 1.25),
+    labelMedium: size(t.labelMedium, 14, FontWeight.w600, ls: -0.1, h: 1.3),
     labelSmall: size(t.labelSmall, 12, FontWeight.w500, h: 1.3),
   );
 
@@ -446,7 +466,7 @@ ThemeData buildTheme(Brightness brightness, {AppFonts fonts = (family: null, fal
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
-      titleTextStyle: font(18, FontWeight.w700, color: c.ink, letterSpacing: -0.2),
+      titleTextStyle: font(18, FontWeight.w700, color: c.ink, letterSpacing: -0.5),
     ),
     cardTheme: CardThemeData(
       color: c.paper,
@@ -458,7 +478,7 @@ ThemeData buildTheme(Brightness brightness, {AppFonts fonts = (family: null, fal
     dividerTheme: DividerThemeData(color: c.line, thickness: 1, space: 1),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(64, 50),
+        minimumSize: const Size(64, 52),
         padding: const EdgeInsets.symmetric(horizontal: 20),
         textStyle: font(16, FontWeight.w600),
         shape: buttonShape,
@@ -511,7 +531,7 @@ ThemeData buildTheme(Brightness brightness, {AppFonts fonts = (family: null, fal
       errorMaxLines: 3,
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
-      // 칩과 같은 말투: 테두리 없는 옅은 면, 고른 칸만 녹색으로 채운다.
+      // 칩과 같은 말투: 테두리 없는 옅은 면, 고른 칸만 파란색으로 채운다.
       style: SegmentedButton.styleFrom(
         backgroundColor: fill,
         foregroundColor: c.ink,
@@ -540,7 +560,7 @@ ThemeData buildTheme(Brightness brightness, {AppFonts fonts = (family: null, fal
               : c.ink,
         ),
       ),
-      // 테두리 없이 면으로 구분한다. 고른 칩은 녹색으로 채워 고르지 않은 칩과 3:1 넘게 차이 난다.
+      // 테두리 없이 면으로 구분한다. 고른 칩은 파란색으로 채워 고르지 않은 칩과 3:1 넘게 차이 난다.
       side: BorderSide.none,
       shape: const StadiumBorder(),
     ),
@@ -597,7 +617,7 @@ ThemeData buildTheme(Brightness brightness, {AppFonts fonts = (family: null, fal
       actionTextColor: dark ? AppColors.light.brand : AppColors.dark.brand,
       shape: smooth(Radii.control),
     ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: c.brand, linearTrackColor: c.sunken),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: c.brand, linearTrackColor: c.track),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: c.brand,
       selectionColor: c.brand.withValues(alpha: 0.25),

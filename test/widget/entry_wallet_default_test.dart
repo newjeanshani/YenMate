@@ -1,7 +1,12 @@
 // 거래 입력: 고를 수 있는 지갑이 하나뿐이면 미리 골라 둔다. 둘 이상이면 사용자가 직접 고른다.
+// 지갑이 없으면 양식을 닫지 않고 지갑을 만든 뒤 같은 양식으로 돌아온다.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:yenmate/domain/ledger.dart';
 import 'package:yenmate/domain/money.dart';
+import 'package:yenmate/ui/pages/entry_form_page.dart';
+import 'package:yenmate/ui/pages/home_page.dart';
+import 'package:yenmate/ui/pages/wallets_page.dart';
 
 import '../support/app_driver.dart';
 import '../support/harness.dart';
@@ -22,7 +27,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('엔화 지갑에서 1,000엔 줄어요'), findsOneWidget);
     await tapAndSettle(tester, byKey('entry-save'));
-    expect(find.text('지출을 저장했어요'), findsOneWidget);
+    expect(find.text('식비 1,000엔을 기록했어요'), findsOneWidget);
     expect(await h.balanceOf(wallet), 9000);
   });
 
@@ -58,9 +63,127 @@ void main() {
     await pumpApp(tester, db);
     await tapAndSettle(tester, byKey('tab-가계부'));
 
-    await tapAndSettle(tester, byKey('add-entry'));
+    // 거래가 하나도 없으면 아래 + 버튼 없이 '첫 거래 기록하기' 하나만 있다.
+    expect(byKey('add-entry'), findsNothing);
+    await tapAndSettle(tester, byKey('ledger-first-entry'));
     expect(find.text('먼저 지갑이 필요해요'), findsOneWidget);
     expect(find.text('지갑 추가'), findsOneWidget);
+  });
+
+  testWidgets('지갑 없이 지출: 지갑 추가 → 만들고 나면 같은 지출 양식으로 돌아와 그 지갑을 골라 둔다', (tester) async {
+    final db = openMemoryDb();
+    addTearDown(db.close);
+    final h = repos(db);
+    await h.ledger.markOnboarded();
+    await pumpApp(tester, db);
+
+    await tapAndSettle(tester, byKey('quick-expense'));
+    expect(find.byType(EntryFormPage), findsOneWidget);
+    await tapAndSettle(tester, byKey('entry-add-wallet'));
+    expect(find.byType(WalletFormPage), findsOneWidget);
+    expect(find.text('지출은 은행·현금·전자지갑이나 카드에서 낼 수 있어요.'), findsOneWidget, reason: '쓸 수 있는 지갑 종류');
+    await tester.enterText(byKey('wallet-name'), '지갑');
+    await tester.enterText(byKey('wallet-opening'), '10000');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('지갑 만들기'));
+
+    // 빈 지갑 목록을 거치지 않고 같은 지출 양식으로 돌아온다.
+    expect(find.byType(WalletFormPage), findsNothing);
+    expect(find.byType(WalletsPage), findsNothing);
+    expect(find.byType(EntryFormPage), findsOneWidget);
+    expect(find.text('지갑 · 은행 · JPY'), findsOneWidget, reason: '새 지갑을 골라 둔다');
+    await tester.enterText(byKey('entry-amount'), '800');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, byKey('entry-save'));
+    expect(find.text('식비 800엔을 기록했어요'), findsOneWidget);
+    expect(find.byType(HomePage), findsOneWidget);
+    expect(inside('home-available', find.text('9,200')), findsOneWidget);
+  });
+
+  testWidgets('지갑 없이 수입: 지갑을 만들고 돌아오면 수입 양식 그대로, 그 지갑으로 받는다', (tester) async {
+    final db = openMemoryDb();
+    addTearDown(db.close);
+    final h = repos(db);
+    await h.ledger.markOnboarded();
+    await pumpApp(tester, db);
+
+    await tapAndSettle(tester, byKey('quick-income'));
+    await tapAndSettle(tester, byKey('entry-add-wallet'));
+    expect(find.text('수입은 은행·현금·전자지갑·보증금 지갑으로 받을 수 있어요.'), findsOneWidget);
+    await tester.enterText(byKey('wallet-name'), '급여 통장');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('지갑 만들기'));
+
+    expect(find.byType(EntryFormPage), findsOneWidget);
+    expect(find.text('수입 저장'), findsOneWidget, reason: '수입 양식 그대로');
+    expect(find.text('급여 통장 · 은행 · JPY'), findsOneWidget);
+    await tester.enterText(byKey('entry-amount'), '60000');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, byKey('entry-save'));
+    expect(find.text('급여 60,000엔을 기록했어요'), findsOneWidget);
+    final wallets = await h.ledger.walletBalances();
+    expect(wallets.single.balance, 60000);
+  });
+
+  testWidgets('지갑 추가를 취소하면 아무것도 만들지 않고 같은 양식에 남는다', (tester) async {
+    final db = openMemoryDb();
+    addTearDown(db.close);
+    final h = repos(db);
+    await h.ledger.markOnboarded();
+    await pumpApp(tester, db);
+
+    await tapAndSettle(tester, byKey('quick-expense'));
+    await tapAndSettle(tester, byKey('entry-add-wallet'));
+    await tester.enterText(byKey('wallet-name'), '쓰다 만 지갑');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.byType(BackButton));
+
+    expect(find.byType(WalletFormPage), findsNothing);
+    expect(find.byType(EntryFormPage), findsOneWidget);
+    expect(find.text('먼저 지갑이 필요해요'), findsOneWidget);
+    expect(await h.ledger.hasAnyWallet(), isFalse);
+    expect(await h.ledger.entryCount(), 0);
+  });
+
+  testWidgets('지출에 쓸 수 없는 지갑(보증금)을 만들고 돌아오면 쓸 수 있는 종류를 알려 준다', (tester) async {
+    final db = openMemoryDb();
+    addTearDown(db.close);
+    final h = repos(db);
+    await h.ledger.markOnboarded();
+    await pumpApp(tester, db);
+
+    await tapAndSettle(tester, byKey('quick-expense'));
+    await tapAndSettle(tester, byKey('entry-add-wallet'));
+    await tester.enterText(byKey('wallet-name'), '기숙사 보증금');
+    await tapAndSettle(tester, find.widgetWithText(ChoiceChip, '보증금'));
+    await tapAndSettle(tester, find.text('지갑 만들기'));
+
+    expect(find.byType(EntryFormPage), findsOneWidget);
+    expect(
+      inside('entry-wallet-note', find.text('기숙사 보증금은 이 거래에 쓸 수 없어요. 지출은 은행·현금·전자지갑이나 카드에서 낼 수 있어요.')),
+      findsOneWidget,
+    );
+    expect(byKey('entry-no-option'), findsOneWidget, reason: '쓸 수 있는 지갑을 바로 만들 수 있다');
+  });
+
+  testWidgets('홈 첫 지갑 추가: 지갑 목록을 거치지 않고 양식을 열고, 만들면 홈으로 돌아온다', (tester) async {
+    final db = openMemoryDb();
+    addTearDown(db.close);
+    await repos(db).ledger.markOnboarded();
+    await pumpApp(tester, db);
+
+    expect(inside('home-available', find.text('엔화 지갑이 없어요')), findsOneWidget);
+    expect(find.text('0엔'), findsNothing, reason: '지갑이 없을 때는 0엔이라고 하지 않는다');
+    await tapAndSettle(tester, byKey('home-add-wallet'));
+    expect(find.byType(WalletFormPage), findsOneWidget);
+    expect(find.byType(WalletsPage), findsNothing);
+    await tester.enterText(byKey('wallet-name'), '현금');
+    await tester.enterText(byKey('wallet-opening'), '5000');
+    await tester.pumpAndSettle();
+    await tapAndSettle(tester, find.text('지갑 만들기'));
+
+    expect(find.byType(WalletFormPage), findsNothing);
+    expect(inside('home-available', find.text('5,000')), findsOneWidget);
   });
 
   testWidgets('고를 것이 둘이면 비워 두고, 환전에서 바꾼 뒤 지갑이 하나뿐이면 그것으로 둔다', (tester) async {
@@ -89,7 +212,7 @@ void main() {
     await tester.enterText(byKey('entry-amount2'), '1100');
     await tester.pumpAndSettle();
     await tapAndSettle(tester, byKey('entry-save'));
-    expect(find.text('환전을 저장했어요'), findsOneWidget);
+    expect(find.text('환전을 기록했어요'), findsOneWidget);
     expect(await h.balanceOf(won), 90000);
     expect(await h.balanceOf(yen), 1100);
   });

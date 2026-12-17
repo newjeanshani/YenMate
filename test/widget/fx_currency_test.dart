@@ -41,7 +41,7 @@ void main() {
     expect((await h.settings.load()).fxQuote, Currency.usd, reason: '고른 통화는 저장된다');
 
     // 계산기: 3만 엔이 필요하면 보낼 달러는 30,000 × 0.006523 = 195.69 USD.
-    await scrollTo(tester, find.text('필요한 엔 → USD'));
+    await scrollTo(tester, find.text('엔화를 사려면'));
     expect(find.text('보낼 미국 달러 약 195.69 USD (올림)'), findsOneWidget);
 
     await closePage(tester);
@@ -77,7 +77,7 @@ void main() {
     expect([for (final u in requests) u.queryParameters['quotes']]..sort(), ['KRW', 'USD']);
     expect(inside('home-available', find.text('미국 달러로 약 2,087.36 USD · 100엔 0.6523 USD 기준')), findsOneWidget);
     expect(
-      inside('home-tuition', find.text('미국 달러로는 약 195.69 USD · 100엔 0.6523 USD 기준, 환전 수수료 제외')),
+      inside('home-shortfall', find.text('미국 달러로는 약 195.69 USD · 100엔 0.6523 USD 기준, 환전 수수료 제외')),
       findsOneWidget,
       reason: '모자라는 3만 엔 × 0.006523',
     );
