@@ -292,6 +292,33 @@ class _AvailableHero extends ConsumerWidget {
     final text = context.textStyles;
     void openWallets() => openPage<void>(context, (_) => const WalletsPage());
 
+    // 잔액을 아직 넣지 않은 엔화 지갑이 있으면 합계(0엔·기록 합계)를 보이지 않고 잔액부터 묻는다.
+    if (status.kind == AvailableKind.needsBalance) {
+      return _HeroSurface(
+        child: Column(
+          key: const ValueKey('home-available'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _HeroLabel(),
+            const SizedBox(height: Space.s),
+            Semantics(container: true, header: true, child: Text(tr('잔액을 알려주세요'), style: text.headlineMedium)),
+            const SizedBox(height: Space.xs),
+            Text(unsetBalanceBody(status.unset), style: text.bodySmall),
+            const SizedBox(height: Space.m),
+            AppButton(
+              key: const ValueKey('home-set-balance'),
+              label: tr('잔액 입력'),
+              icon: Icons.edit_outlined,
+              expand: true,
+              onPressed: () => openBalanceForm(context, status.unset.first),
+            ),
+            const SizedBox(height: Space.s),
+            const _HomeActions(primaryExpense: false),
+          ],
+        ),
+      );
+    }
+
     if (!status.ready) {
       final noWallet = status.kind == AvailableKind.noWallet;
       final foreign = status.foreign.entries
@@ -450,7 +477,10 @@ void _showBasis(BuildContext context, PlanOverview overview) {
         child: Row(
           children: [
             Expanded(child: Text('${w.name} · ${w.type.label}', style: text.bodyMedium)),
-            MoneyText(w.balance, w.currency, style: text.bodyMedium),
+            if (w.balanceUnset)
+              Text(tr('잔액 미입력'), style: text.bodyMedium?.copyWith(color: context.colors.subInk))
+            else
+              MoneyText(w.balance, w.currency, style: text.bodyMedium),
           ],
         ),
       );
@@ -1137,7 +1167,11 @@ class _NetWorthRowState extends State<_NetWorthRow> {
         RowItem(
           leading: _glanceIcon(context, Icons.account_balance_outlined),
           title: tr('순자산'),
-          subtitle: others.isEmpty ? tr('자산 − 부채 · 펼치면 통화별') : tr('엔화 · 원화는 따로 표시(환산하지 않음)'),
+          subtitle: summary.unset.isNotEmpty
+              ? tr('잔액 미입력 지갑 {count}개는 빼고 계산해요', {'count': summary.unset.length})
+              : others.isEmpty
+              ? tr('자산 − 부채 · 펼치면 통화별')
+              : tr('엔화 · 원화는 따로 표시(환산하지 않음)'),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

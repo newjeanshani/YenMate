@@ -20,6 +20,15 @@ import '../widgets/detail_pane.dart';
 Future<String?> openWalletForm(BuildContext context, {Currency currency = Currency.jpy, String? hint}) =>
     openPage<String>(context, (_) => WalletFormPage(initialCurrency: currency, hint: hint));
 
+/// '잔액을 알려주세요' 아래 설명. 홈과 재무계획이 같이 쓴다.
+String unsetBalanceBody(List<AccountBalance> unset) => unset.length == 1
+    ? tr('{name} 잔액을 넣으면 지금 쓸 수 있는 돈을 계산해요.', {'name': unset.single.name})
+    : tr('잔액을 넣지 않은 지갑이 {count}개 있어요. 넣으면 지금 쓸 수 있는 돈을 계산해요.', {'count': unset.length});
+
+/// 지갑의 지금 잔액을 넣거나 맞추는 양식을 연다. 저장하면 true, 취소하면 null.
+Future<bool?> openBalanceForm(BuildContext context, AccountBalance wallet) =>
+    openPage<bool>(context, (_) => WalletBalancePage(wallet: wallet));
+
 /// 지갑·카드 목록(자산 → 부채). 사용 후 계정은 닫을 수 있지만 삭제하지 않는다.
 class WalletsPage extends ConsumerWidget {
   const WalletsPage({super.key});
@@ -67,7 +76,13 @@ class WalletsPage extends ConsumerWidget {
                             title: a.name,
                             subtitle: _subtitle(a),
                             badges: [if (!a.active) StatusChip(tr('닫힘'), tone: Tone.off)],
-                            trailing: Money(a.balance, a.currency),
+                            // 잔액을 아직 넣지 않은 지갑은 기록한 거래 합계 대신 '잔액 미입력'.
+                            trailing: a.balanceUnset
+                                ? Text(
+                                    tr('잔액 미입력'),
+                                    style: context.textStyles.bodyMedium?.copyWith(color: context.colors.subInk),
+                                  )
+                                : Money(a.balance, a.currency),
                             onTap: () => _actions(context, ref, a),
                             divider: i < g.value.length - 1,
                           ),
@@ -108,6 +123,14 @@ class WalletsPage extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (a.active && a.type.kind == AccountKind.asset)
+              ListTile(
+                key: const ValueKey('wallet-action-balance'),
+                leading: const Icon(Icons.edit_outlined),
+                title: Text(a.balanceUnset ? tr('잔액 입력') : tr('잔액 맞추기')),
+                subtitle: Text(tr('지금 잔액을 넣으면 기록과의 차이를 기초잔액으로 남겨요')),
+                onTap: () => Navigator.pop(context, 'balance'),
+              ),
             if (a.type == AccountType.card)
               ListTile(
                 leading: const Icon(Icons.event_outlined),
@@ -126,6 +149,10 @@ class WalletsPage extends ConsumerWidget {
       ),
     );
     if (!context.mounted || action == null) return;
+    if (action == 'balance') {
+      await openBalanceForm(context, a);
+      return;
+    }
     final ledger = ref.read(ledgerRepoProvider);
     if (action == 'close') {
       if (a.balance != 0) {
@@ -191,9 +218,10 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
   }
 
   Future<void> _save() async {
-    var opening = 0;
+    // 비워 두면 '잔액 미입력'(카드는 0). 0엔도 넣을 수 있다.
+    int? opening;
     if (_opening.text.trim().isNotEmpty) {
-      final parsed = parseAmountInput(_opening.text, _currency);
+      final parsed = parseAmountInput(_opening.text, _currency, allowZero: true);
       if (!parsed.isOk) return setState(() => _amountError = parsed.error);
       opening = parsed.minor!;
     }
@@ -246,7 +274,9 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
           large: true,
           label: isCard ? tr('아직 안 낸 카드값(선택)') : tr('지금 잔액(선택)'),
           errorText: _amountError,
-          helperText: tr('모르면 비워 두세요. 나중에 거래로 맞출 수 있어요. 앱은 예시 잔액을 미리 넣지 않아요.'),
+          helperText: isCard
+              ? tr('비워 두면 아직 안 낸 카드값 없이 시작해요. 앱은 예시 금액을 미리 넣지 않아요.')
+              : tr('모르면 비워 두세요. 나중에 지갑 화면에서 넣을 수 있어요. 앱은 예시 잔액을 미리 넣지 않아요.'),
         ),
         TextField(
           key: const ValueKey('wallet-name'),
@@ -281,6 +311,87 @@ class _WalletFormPageState extends ConsumerState<WalletFormPage> {
         if (_currency != Currency.jpy)
           StatusNote(title: tr('엔화 예상 잔액에는 포함되지 않아요'), body: tr('원화가 있어도 엔화로 바꾸기 전에는 일본에서 낼 수 있는 돈으로 계산하지 않아요.')),
         if (_error != null) StatusNote(tone: Tone.warn, icon: Icons.error_outline, title: tr('만들지 못했어요'), body: _error),
+      ],
+    );
+  }
+}
+
+/// 지금 잔액 입력('잔액 미입력' 지갑)과 잔액 맞추기(이미 넣은 지갑). 기록한 거래는 그대로 두고 차이만 기초잔액으로 남긴다.
+class WalletBalancePage extends ConsumerStatefulWidget {
+  const WalletBalancePage({super.key, required this.wallet});
+
+  final AccountBalance wallet;
+
+  @override
+  ConsumerState<WalletBalancePage> createState() => _WalletBalancePageState();
+}
+
+class _WalletBalancePageState extends ConsumerState<WalletBalancePage> {
+  final _key = newId();
+  final _amount = TextEditingController();
+  String? _error;
+  String? _amountError;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final w = widget.wallet;
+    if (_amount.text.trim().isEmpty) return setState(() => _amountError = tr('잔액을 입력해 주세요'));
+    final parsed = parseAmountInput(_amount.text, w.currency, allowZero: true);
+    if (!parsed.isOk) return setState(() => _amountError = parsed.error);
+    setState(() {
+      _amountError = null;
+      _error = null;
+      _busy = true;
+    });
+    final result = await ref
+        .read(ledgerRepoProvider)
+        .setWalletBalance(accountId: w.id, balanceMinor: parsed.minor!, key: _key);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    switch (result) {
+      case Posted():
+        ref.read(dataVersionProvider.notifier).bump();
+        Navigator.of(context).pop(true);
+        showMessage(context, tr('{name} 잔액을 저장했어요', {'name': w.name}));
+      case PostInvalid(:final message):
+        setState(() => _error = message);
+      case PostConflict(:final message):
+        setState(() => _error = message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.wallet;
+    final hidden = ref.watch(hideAmountsProvider);
+    final recorded = hidden ? maskedMoney(w.currency) : formatMoney(w.balance, w.currency);
+    return FormScaffold(
+      title: w.balanceUnset ? tr('잔액 입력') : tr('잔액 맞추기'),
+      bottom: SaveButton(key: const ValueKey('wallet-balance-save'), label: tr('잔액 저장'), busy: _busy, onPressed: _save),
+      children: [
+        Text(
+          w.balanceUnset
+              ? tr('{name}에 지금 있는 돈을 넣어 주세요.', {'name': w.name})
+              : tr('기록한 금액은 {amount}이에요. 실제 잔액을 넣으면 차이를 기록해요.', {'amount': recorded}),
+          style: context.textStyles.bodyMedium,
+        ),
+        AmountField(
+          fieldKey: const ValueKey('wallet-balance'),
+          controller: _amount,
+          currency: w.currency,
+          large: true,
+          label: tr('지금 잔액'),
+          errorText: _amountError,
+          helperText: tr('이 지갑에 기록한 거래는 그대로 두고, 차이만 기초잔액으로 남겨요.'),
+        ),
+        if (_error != null)
+          StatusNote(tone: Tone.warn, icon: Icons.error_outline, title: tr('저장하지 못했어요'), body: _error),
       ],
     );
   }

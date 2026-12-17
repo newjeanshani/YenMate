@@ -110,7 +110,7 @@ flutter test
 flutter analyze
 ```
 
-모두 312개이고, 네트워크를 쓰지 않습니다(환율은 고정 응답).
+모두 326개이고, 네트워크를 쓰지 않습니다(환율은 고정 응답).
 GitHub Actions도 push와 풀 리퀘스트마다 형식 검사(`dart format -l 120`), `flutter analyze`, `flutter test`를 돌립니다(`.github/workflows/web.yml`).
 화면 테스트는 화면을 옮길 때마다 두 가지를 함께 봅니다.
 
@@ -135,7 +135,8 @@ GitHub Actions도 push와 풀 리퀘스트마다 형식 검사(`dart format -l 1
 | `test/data/trip_repository_test.dart` | 여행·여행 지출·평균 환율·면세 기록 |
 | `test/data/backup_csv_test.dart` | 비밀번호 백업·복원, 복원 전 사본은 최근 한 부만(웹은 만들지 않음), CSV 내보내기 |
 | `test/data/local_files_test.dart` | 내보내기·파일 고르기가 남긴 임시 사본 정리(Android 캐시 폴더, iOS tmp 폴더), 앱 임시 폴더 밖 파일은 건드리지 않기 |
-| `test/data/migration_test.dart` | 예전 DB(v1·v2·v4)를 지금 구조(v5)로 올리기 |
+| `test/data/migration_test.dart` | 예전 DB(v1·v2·v4·v5)를 지금 구조(v6)로 올리기. v5 지갑은 짐작하지 않고 모두 '잔액을 넣은 것'으로 두고, 올리기 전 파일을 남김 |
+| `test/data/wallet_balance_test.dart` | 잔액 미입력과 0엔: 빈칸·0·카드로 지갑 만들기, 미입력 지갑에 잔액 넣기(앞선 거래가 있으면 그날로 기초잔액), 잔액 맞추기(차이만 오늘 날짜로, 차이가 없으면 기록 없음), 다시 눌러도 한 번, 카드·음수·닫은 지갑 거절, 순자산·외화 합계에서 빼기, 백업 왕복과 이 칸이 없는 예전 백업 |
 | `test/widget/app_flow_test.dart` | 화면 흐름: 시작 → 홈, 가계부, 근무·급여, 세금·보험(더보기 안), 여행, 언어 바꾸기 |
 | `test/widget/features_flow_test.dart` | 재무계획 회차, 예산·보고서·CSV, 백업, 환율 기간, 환율 출처 줄, 오픈소스 라이선스 화면 |
 | `test/widget/scenario_flow_test.dart` | 재무계획 '조건을 바꿔 계산하기'(예전 이름 '이런 일이 생기면'): 환율 조건, 환율이 없을 때, 목표 환율과 비율 맞추기, 근무 추가, 좁은 화면(위아래)·넓은 화면(표), 저장·불러오기·지우기, 겹친 조건 |
@@ -147,6 +148,7 @@ GitHub Actions도 push와 풀 리퀘스트마다 형식 검사(`dart format -l 1
 | `test/widget/close_keyboard_test.dart` | iOS에서 입력칸 밖을 누르면 키보드 내리기(스크롤할 때는 그대로, Android는 기본 동작) |
 | `test/widget/redesign_acceptance_test.dart` | 같은 확인 시나리오를 화면에서: 홈 '지출 기록'으로 800엔 → 홈 9,200엔·4,200엔 남았어요, 환율 계산기 '엔화를 사려면'·'엔화를 팔면', 재무계획에서 모자라는 날이 없으면 큰 숫자는 '지금 쓸 수 있는 돈' 하나, 320×568의 빈 가계부에서 '첫 거래 기록하기'가 스크롤 없이 보이고 기록하면 + 버튼이 돌아옴 |
 | `test/widget/entry_wallet_default_test.dart` | 거래 입력에서 고를 수 있는 지갑이 하나뿐이면 미리 골라 두기(둘 이상이면 비워 둠, 환전의 바꾼 뒤 지갑), 지갑 목록을 읽는 동안 "먼저 지갑이 필요해요"를 띄우지 않기, 지갑이 없을 때 그 자리에서 첫 지갑을 만들고 돌아와 이어서 기록(지출·수입), 만들기 취소, 이 거래에 쓸 수 없는 지갑 안내, 홈 '첫 지갑 추가' |
+| `test/widget/balance_unset_test.dart` | 잔액 미입력 화면: 시작 화면에서 잔액을 비우면 홈이 '잔액을 알려주세요' → '잔액 입력'으로 30,000엔 저장 → 홈 30,000엔, 0을 넣으면 홈 0엔, 재무계획의 같은 안내와 지갑 목록의 '잔액 미입력' → 0 저장, 지갑 만들기에서 빈칸·0 |
 | `test/i18n_test.dart` | 빠진 번역, 자리표시자, 화면 코드에 한글을 바로 쓴 곳 |
 | `test/web_fonts_test.dart` | 웹 글꼴 받는 순서와 첫 화면 전 로딩 표시(첫 화면이 그려지면 `web/pwa.js`가 지움), 라이선스 화면에 넣는 글꼴 허가문 |
 | `test/web/web_files_test.dart` | 웹 설정 파일: CSP(바깥 연결은 환율 API와 고른 파일을 읽는 `blob:`만), 인라인 스크립트 없음, 매니페스트 필수 항목과 상대 경로, 서비스 워커의 빌드 목록 자리, 빌드 뒷정리의 필수 파일 목록 |

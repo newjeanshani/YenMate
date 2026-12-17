@@ -17,18 +17,18 @@ class AppDatabase extends GeneratedDatabase {
   factory AppDatabase.openDefault() => AppDatabase(openAppConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   Iterable<TableInfo<Table, dynamic>> get allTables => const [];
 
   /// 버전별로 더하는 문장. v1은 처음 만들 때만 쓴다.
-  static const Map<int, List<String>> upgrades = {2: schemaV2, 3: schemaV3, 4: schemaV4, 5: schemaV5};
+  static const Map<int, List<String>> upgrades = {2: schemaV2, 3: schemaV3, 4: schemaV4, 5: schemaV5, 6: schemaV6};
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
-      for (final statement in [...schemaV1, ...schemaV2, ...schemaV3, ...schemaV4, ...schemaV5]) {
+      for (final statement in [...schemaV1, ...schemaV2, ...schemaV3, ...schemaV4, ...schemaV5, ...schemaV6]) {
         await customStatement(statement);
       }
     },
@@ -376,4 +376,10 @@ CREATE TABLE scenario (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )''',
+];
+
+/// 스키마 v6: 지갑 잔액을 아직 넣지 않았는지(1). 지갑을 만들 때 잔액 칸을 비우면 1이고, 잔액을 넣으면 0이 된다.
+/// 예전 지갑은 '안 넣음'과 '0엔'을 구분할 수 없어서 짐작하지 않고 모두 0(넣은 것)으로 둔다.
+const List<String> schemaV6 = [
+  'ALTER TABLE account ADD COLUMN balance_unset INTEGER NOT NULL DEFAULT 0 CHECK (balance_unset IN (0,1))',
 ];

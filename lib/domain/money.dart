@@ -59,7 +59,8 @@ class AmountParseResult {
 
 /// 사용자가 입력한 양수 금액 문자열을 최소단위 정수로 바꾼다.
 /// 쉼표·공백은 허용하고, 통화 정밀도를 넘는 소수는 거부한다.
-AmountParseResult parseAmountInput(String raw, Currency currency) {
+/// [allowZero]는 잔액 칸처럼 0엔이 뜻이 있는 입력에만 쓴다(거래 금액은 0보다 커야 한다).
+AmountParseResult parseAmountInput(String raw, Currency currency, {bool allowZero = false}) {
   final text = raw.replaceAll(',', '').replaceAll(' ', '').trim();
   if (text.isEmpty) return AmountParseResult.error(tr('금액을 입력해 주세요'));
   final match = RegExp(r'^(\d+)(?:\.(\d+))?$').firstMatch(text);
@@ -77,7 +78,7 @@ AmountParseResult parseAmountInput(String raw, Currency currency) {
   }
   final padded = frac.padRight(currency.minorDigits, '0');
   final big = BigInt.parse(whole + padded);
-  if (big == BigInt.zero) {
+  if (big == BigInt.zero && !allowZero) {
     return AmountParseResult.error(tr('0보다 큰 금액을 입력해 주세요'));
   }
   if (big > BigInt.from(maxEntryMinor)) {

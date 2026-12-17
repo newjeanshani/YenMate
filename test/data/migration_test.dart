@@ -1,10 +1,11 @@
-// 실제 SQLite 파일로 스키마 업그레이드(v1·v2·v4 → v5)를 확인한다(명세 릴리스 CI: 실제 파일 migration).
+// 실제 SQLite 파일로 스키마 업그레이드(v1·v2·v4·v5 → v6)를 확인한다(명세 릴리스 CI: 실제 파일 migration).
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yenmate/data/database.dart';
+import 'package:yenmate/domain/available.dart';
 import 'package:yenmate/domain/clock.dart';
 import 'package:yenmate/domain/ledger.dart';
 import 'package:yenmate/domain/local_date.dart';
@@ -13,7 +14,7 @@ import 'package:yenmate/domain/scenario.dart';
 
 import '../support/harness.dart';
 
-/// 예전 앱(v1~v4)과 같은 스키마로 파일을 만든다.
+/// 예전 앱(v1~v5)과 같은 스키마로 파일을 만든다.
 class _V1Database extends GeneratedDatabase {
   _V1Database(super.executor, {this.version = 1});
 
@@ -33,6 +34,7 @@ class _V1Database extends GeneratedDatabase {
         if (version >= 2) ...schemaV2,
         if (version >= 3) ...schemaV3,
         if (version >= 4) ...schemaV4,
+        if (version >= 5) ...schemaV5,
       ]) {
         await customStatement(s);
       }
@@ -78,7 +80,7 @@ void main() {
   setUp(() => dir = Directory.systemTemp.createTempSync('yenmate_migration_'));
   tearDown(() => dir.deleteSync(recursive: true));
 
-  test('v1 파일을 v5로 올려도 잔액·근무·온보딩이 그대로이고, 새 표가 생기며 백업 파일이 남는다', () async {
+  test('v1 파일을 v6으로 올려도 잔액·근무·온보딩이 그대로이고, 새 표가 생기며 백업 파일이 남는다', () async {
     final file = File('${dir.path}/yenmate.sqlite');
     await _writeV1(file);
 
@@ -86,6 +88,7 @@ void main() {
     final h = Harness(db, FixedClock.tokyoNoon(LocalDate(2026, 12, 6)));
     final wallets = await h.ledger.walletBalances();
     expect(wallets.single.balance, 320000);
+    expect(wallets.single.balanceUnset, isFalse, reason: 'v6: 예전 지갑은 잔액을 넣은 것으로 둔다');
     expect(await h.ledger.isOnboarded(), isTrue);
     final jobs = await h.work.jobs();
     expect(jobs.single.hourlyWage, 1300);
@@ -111,7 +114,7 @@ void main() {
     expect(File('${file.path}.v1.bak').existsSync(), isTrue);
     await db.close();
 
-    expect(await _userVersion(file), 5);
+    expect(await _userVersion(file), 6);
     expect(await _userVersion(File('${file.path}.v1.bak')), 1, reason: '백업은 바꾸기 전 그대로');
 
     // 다시 열어도 업그레이드를 반복하지 않는다.
@@ -143,7 +146,7 @@ void main() {
     expect(mode!.read<String>('value'), 'traveler');
     expect(db.lastMigrationBackup, endsWith('/v2.sqlite.v2.bak'));
     await db.close();
-    expect(await _userVersion(file), 5);
+    expect(await _userVersion(file), 6);
     expect(await _userVersion(File('${file.path}.v2.bak')), 2);
   });
 
@@ -170,8 +173,32 @@ void main() {
     );
     expect(db.lastMigrationBackup, endsWith('/v4.sqlite.v4.bak'));
     await db.close();
-    expect(await _userVersion(file), 5);
+    expect(await _userVersion(file), 6);
     expect(await _userVersion(File('${file.path}.v4.bak')), 4);
+  });
+
+  test('v5 파일은 지갑에 잔액 미입력 칸만 더하고, 예전 지갑은 짐작하지 않고 모두 잔액을 넣은 것으로 둔다', () async {
+    final file = File('${dir.path}/v5.sqlite');
+    final old = _V1Database(NativeDatabase(file), version: 5);
+    // 1.2.0에서 잔액 칸을 비워 만든 지갑: 기초잔액 분개 없이 지갑만 있어 0엔과 구분할 수 없다.
+    await old.customStatement(
+      "INSERT INTO account (id, name, kind, type, currency, created_at) VALUES ('w', '엔화 지갑', 'asset', 'bank', 'JPY', 0)",
+    );
+    await old.close();
+    expect(await _userVersion(file), 5);
+
+    final db = openFileDb(file);
+    final h = Harness(db, FixedClock.tokyoNoon(LocalDate(2026, 12, 17)));
+    final wallet = (await h.ledger.walletBalances()).single;
+    expect((wallet.balance, wallet.balanceUnset), (0, false));
+    final status = AvailableStatus.of([wallet]);
+    expect((status.kind, status.jpy), (AvailableKind.ready, 0), reason: '예전처럼 0엔과 잔액 확인을 보여 준다');
+    final col = await db.query("SELECT name FROM pragma_table_info('account') WHERE name = 'balance_unset'");
+    expect(col, hasLength(1));
+    expect(db.lastMigrationBackup, endsWith('/v5.sqlite.v5.bak'));
+    await db.close();
+    expect(await _userVersion(file), 6);
+    expect(await _userVersion(File('${file.path}.v5.bak')), 5);
   });
 
   test('대차가 맞지 않는 v1 파일은 올리지 않고 그대로 둔다(트랜잭션 되돌림)', () async {

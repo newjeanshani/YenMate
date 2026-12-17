@@ -88,7 +88,7 @@ class _PlanBody extends ConsumerWidget {
               ? tr('아직 넣은 예정이 없어요')
               : tr('오늘부터 {date}까지 예상', {'date': fmtDate(f.horizonEnd, today: today, weekday: false)}),
         ),
-        // 지금 쓸 수 있는 돈: 홈과 같은 판정(지갑 없음·엔화 지갑 필요·금액).
+        // 지금 쓸 수 있는 돈: 홈과 같은 판정(지갑 없음·엔화 지갑 필요·잔액 미입력·금액).
         PlanAvailable(status: status),
         // 예측 금액은 계산에 필요한 엔화 지갑이 있을 때만 보여 준다.
         if (status.ready) ...[
@@ -513,6 +513,34 @@ class PlanAvailable extends StatelessWidget {
         currency: Currency.jpy,
         caption: tr('은행·현금·전자지갑에 있는 엔화를 더해요.'),
         onTap: () => openPage<void>(context, (_) => const WalletsPage()),
+      );
+    }
+    if (status.kind == AvailableKind.needsBalance) {
+      return AppCard(
+        key: const ValueKey('plan-available'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr('지금 쓸 수 있는 돈'), style: context.textStyles.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: Space.s),
+            Semantics(
+              container: true,
+              header: true,
+              child: Text(tr('잔액을 알려주세요'), style: context.textStyles.headlineSmall),
+            ),
+            const SizedBox(height: Space.xs),
+            Text(unsetBalanceBody(status.unset), style: context.textStyles.bodySmall),
+            const SizedBox(height: Space.m),
+            AppButton(
+              key: const ValueKey('plan-set-balance'),
+              label: tr('잔액 입력'),
+              icon: Icons.edit_outlined,
+              kind: AppButtonKind.tonal,
+              expand: true,
+              onPressed: () => openBalanceForm(context, status.unset.first),
+            ),
+          ],
+        ),
       );
     }
     final noWallet = status.kind == AvailableKind.noWallet;

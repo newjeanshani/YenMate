@@ -349,6 +349,7 @@ class AccountBalance {
     required this.balance,
     this.active = true,
     this.cardPayDay,
+    this.balanceUnset = false,
   });
 
   final String id;
@@ -361,13 +362,22 @@ class AccountBalance {
   final bool active;
   final int? cardPayDay;
 
+  /// 잔액을 아직 넣지 않은 지갑(만들 때 잔액 칸을 비움). [balance]는 기록한 거래만 더한 값이라 지금 잔액이 아니다.
+  final bool balanceUnset;
+
   AccountRef get ref => AccountRef(id: id, currency: currency, type: type);
 }
 
 /// 재무상태 요약(Q43): 순자산, 사용가능액, 통화별 합계.
+///
+/// 잔액을 아직 넣지 않은 지갑은 합계에 넣지 않고 [unset](닫지 않은 것)에 따로 모은다.
 class BalanceSummary {
   BalanceSummary(List<AccountBalance> balances) {
     for (final b in balances) {
+      if (b.balanceUnset) {
+        if (b.active) unset.add(b);
+        continue;
+      }
       if (b.type.kind == AccountKind.asset) {
         assets[b.currency] = (assets[b.currency] ?? 0) + b.balance;
         if (b.type.liquid && b.active) {
@@ -382,6 +392,9 @@ class BalanceSummary {
   final Map<Currency, int> assets = {};
   final Map<Currency, int> liabilities = {};
   final Map<Currency, int> liquid = {};
+
+  /// 잔액을 아직 넣지 않아 합계에서 뺀 지갑(닫지 않은 것).
+  final List<AccountBalance> unset = [];
 
   /// 즉시 사용 가능한 엔화(은행·현금·전자지갑). 보증금·카드 한도·원화는 제외.
   int get availableJpy => liquid[Currency.jpy] ?? 0;

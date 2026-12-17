@@ -25,7 +25,7 @@ flowchart TB
 | 폴더 | 내용 |
 | --- | --- |
 | `lib/domain` | Flutter에 기대지 않는 계산 규칙. 금액은 정수 최소 단위(`money.dart`), 환율·비율은 유리수(`rational.dart`), 날짜는 도쿄 날짜(`local_date.dart`, `clock.dart`). 원장(`ledger.dart`), 날짜별 잔액 예측(`forecast.dart`), 근무시간 한도·가산임금(`work_rules.dart`, `worktime.dart`), 세금(`tax/`), 여행·면세(`travel.dart`), 상황 비교(`scenario.dart`), 법규 규칙 레지스트리(`rules.dart`)와 공식 자료 목록(`sources.dart`) |
-| `lib/data` | SQLite 스키마(v5)와 구조 올리기, 저장소(원장·근무·예정·예산·여행·설정·상황), Frankfurter HTTP 클라이언트와 환율 캐시, 암호 백업, CSV, 파일 저장·고르기, 웹 새 버전 안내 연결 |
+| `lib/data` | SQLite 스키마(v6)와 구조 올리기, 저장소(원장·근무·예정·예산·여행·설정·상황), Frankfurter HTTP 클라이언트와 환율 캐시, 암호 백업, CSV, 파일 저장·고르기, 웹 새 버전 안내 연결 |
 | `lib/state` | 화면이 쓰는 provider. 저장소와 도메인 계산을 묶습니다. |
 | `lib/ui` | 테마(색·글꼴·간격), 공통 위젯, 화면. 가로 840 이상·세로 500 이상이면 두 칸 배치 |
 | `lib/i18n` | 화면 문구는 한국어 원문을 키로 쓰고 일본어·영어 표를 둡니다. 빠진 번역과 화면 코드의 하드코딩 한글은 테스트가 잡습니다. |
@@ -47,12 +47,12 @@ flowchart TB
 모든 기록은 SQLite 하나에 있습니다. 스키마는 SQL로 직접 선언해 CHECK·UNIQUE·외래키·트리거를 DB가 지키게 했습니다.
 
 - **원장:** `entry`(거래 한 건)와 `posting`(지갑·분류별 금액 줄). 한 거래의 `posting`은 통화별로 합이 0이어야 합니다(복식부기). 환전은 통화마다 환전 정산 계정을 둬서 통화별로 맞춥니다. 거래는 지우지 않고 취소 기록을 남깁니다.
-- **지갑·분류:** `account`. 사용자가 만드는 은행·현금·전자지갑·보증금·카드, 시스템이 만드는 기초자본·환전 정산, 수입·지출 분류가 모두 계정입니다.
+- **지갑·분류:** `account`. 사용자가 만드는 은행·현금·전자지갑·보증금·카드, 시스템이 만드는 기초자본·환전 정산, 수입·지출 분류가 모두 계정입니다. 은행·현금·전자지갑·보증금 지갑은 잔액을 아직 넣지 않았는지(`balance_unset`, v6)를 함께 둡니다. 이런 지갑은 합계와 가용 금액 계산에서 빠지고, 잔액을 넣으면 기록과의 차이를 기초잔액 거래로 남깁니다.
 - **예정:** `plan`(반복 규칙), `occurrence`(회차), `plan_match`(예정과 실제 거래 연결)
 - **근무:** `job`(근무처), `shift`(근무), `break_period`(휴게), `vacation`(방학 기간), `payslip`(급여 명세)
 - **그 밖:** `budget`, `trip`·`tax_free_purchase`(여행·면세), `fx_rate`·`fx_fetch_state`(받아 둔 환율과 통화별 상태), `scenario`(저장한 상황), `setting`, `profile`, `audit`
 
-DB 구조를 올릴 때(v1→v5) 휴대폰 앱은 바꾸기 전 파일을 옆에 한 부 남깁니다. 테스트는 예전 구조의 DB를 만들어 지금 구조로 올려 봅니다(`test/data/migration_test.dart`).
+DB 구조를 올릴 때(v1→v6) 휴대폰 앱은 바꾸기 전 파일을 옆에 한 부 남깁니다. 테스트는 예전 구조의 DB를 만들어 지금 구조로 올려 봅니다(`test/data/migration_test.dart`).
 
 ## 4. 웹에서 DB 열기
 
@@ -126,7 +126,7 @@ sequenceDiagram
 flowchart LR
   A["push to main"] --> B["dart format 검사"]
   B --> C["flutter analyze"]
-  C --> D["flutter test (312개)"]
+  C --> D["flutter test (326개)"]
   D --> E["flutter build web --release<br/>--no-web-resources-cdn<br/>--base-href /YenMate/(공유 경로)/"]
   E --> F["tool/web_postbuild.py<br/>안 쓰는 파일 빼기 · 목록·SHA-256 넣기"]
   F --> F2["tool/assemble_pages.py<br/>맨 위: 안내 화면 · 404 · 옛 서비스 워커 정리<br/>(공유 경로)/: 앱"]
@@ -187,7 +187,7 @@ flowchart LR
 
 ## 8. 테스트와 CI
 
-- 테스트 312개: 도메인 계산(금액·환율·세금 표 경계·근무 한도·예측·상황 비교), 저장소(되돌리기·멱등 키·DB 제약·구조 올리기·환율 캐시·백업 변조), 화면 흐름(시작→홈, 입력, 언어 바꾸기, 넓은 화면, 접근성·글자 200%·대비), 웹 설정 파일(CSP·매니페스트·서비스 워커·빌드 목록·공유 링크 구조), 번역 누락. 목록은 [DEVELOPMENT.md](DEVELOPMENT.md#2-테스트)에 있습니다.
+- 테스트 326개: 도메인 계산(금액·환율·세금 표 경계·근무 한도·예측·상황 비교), 저장소(되돌리기·멱등 키·DB 제약·구조 올리기·잔액 미입력과 잔액 맞추기·환율 캐시·백업 변조), 화면 흐름(시작→홈, 입력, 언어 바꾸기, 넓은 화면, 접근성·글자 200%·대비), 웹 설정 파일(CSP·매니페스트·서비스 워커·빌드 목록·공유 링크 구조), 번역 누락. 목록은 [DEVELOPMENT.md](DEVELOPMENT.md#2-테스트)에 있습니다.
 - 법규 규칙은 공식 자료의 표·예시에서 손으로 옮긴 기대값으로 테스트하고, 통과한 규칙만 켭니다.
 - GitHub Actions(`.github/workflows/web.yml`)가 push와 풀 리퀘스트마다 형식·분석·테스트·웹 빌드를 돌리고, `main`이면 배포까지 합니다.
 - 서비스 워커의 실제 동작(오프라인·새 버전)은 자동 테스트가 없고, iPhone 시뮬레이터에서 손으로 확인했습니다([STATUS.md](STATUS.md)).

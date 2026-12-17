@@ -233,18 +233,23 @@ class LedgerRepository {
   }
 
   /// 지갑·카드 개설. 기초잔액이 있으면 기초자본 상대계정으로 같은 트랜잭션에 기록한다.
+  ///
+  /// [openingMinor]가 null이면 잔액을 아직 넣지 않은 지갑('잔액 미입력')으로 만든다. 잔액은 나중에
+  /// [setWalletBalance]로 넣는다. 카드(부채)는 비워 두면 지금까지처럼 0(아직 안 낸 돈 없음)으로 본다.
   Future<PostResult> createWallet({
     required String name,
     required AccountType type,
     required Currency currency,
-    int openingMinor = 0,
+    int? openingMinor = 0,
     int? cardPayDay,
     required String key,
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return PostInvalid([tr('이름을 입력해 주세요')]);
     if (!type.userCreatable) return PostInvalid([tr('만들 수 없는 지갑 종류예요')]);
-    if (openingMinor < 0 || openingMinor > maxEntryMinor) {
+    final opening = openingMinor ?? 0;
+    final unset = openingMinor == null && type.kind == AccountKind.asset;
+    if (opening < 0 || opening > maxEntryMinor) {
       return PostInvalid([tr('기초잔액은 0 이상이어야 해요')]);
     }
     if (cardPayDay != null && (type != AccountType.card || cardPayDay < 1 || cardPayDay > 31)) {
@@ -257,15 +262,15 @@ class LedgerRepository {
         if (existing != null) return Posted(existing.read<String>('id'), duplicate: true);
         final id = newId();
         await db.exec(
-          'INSERT INTO account (id, name, kind, type, currency, active, creation_key, card_pay_day, created_at) '
-          'VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)',
-          [id, trimmed, type.kind.name, type.code, currency.code, key, cardPayDay, clock.nowMs()],
+          'INSERT INTO account (id, name, kind, type, currency, active, creation_key, card_pay_day, balance_unset, created_at) '
+          'VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)',
+          [id, trimmed, type.kind.name, type.code, currency.code, key, cardPayDay, unset ? 1 : 0, clock.nowMs()],
         );
-        if (openingMinor > 0) {
+        if (opening > 0) {
           final postings = buildOpening(
             account: AccountRef(id: id, currency: currency, type: type),
             openingEquity: equity,
-            amount: openingMinor,
+            amount: opening,
           );
           final result = await _postInTransaction(
             EntryCommand(
@@ -294,11 +299,80 @@ class LedgerRepository {
   Future<void> setCardPayDay(String id, int? day) =>
       db.exec("UPDATE account SET card_pay_day = ? WHERE id = ? AND type = 'card'", [day, id]);
 
+  /// 지갑의 지금 잔액을 [balanceMinor]로 맞춘다(은행·현금·전자지갑·보증금). 이미 기록한 거래는 그대로 두고,
+  /// 기록한 금액과의 차이만 기초잔액(상대계정 기초자본)으로 남긴 뒤 '잔액 미입력' 표시를 지운다.
+  ///
+  /// 잔액을 처음 넣는 지갑은 지갑을 만든 날(그보다 앞선 거래가 있으면 그날)에, 이미 넣은 지갑은 오늘 날짜로
+  /// 남긴다. 차이가 0이면 분개 없이 표시만 지운다. 결과의 id는 지갑 id.
+  Future<PostResult> setWalletBalance({
+    required String accountId,
+    required int balanceMinor,
+    required String key,
+  }) async {
+    if (balanceMinor < 0 || balanceMinor > maxEntryMinor) return PostInvalid([tr('잔액은 0 이상이어야 해요')]);
+    final account = await db.queryOne(
+      'SELECT name, type, currency, active, system_key, balance_unset, created_at FROM account WHERE id = ?',
+      [accountId],
+    );
+    if (account == null || account.readNullable<String>('system_key') != null) {
+      return PostInvalid([tr('없는 지갑이에요')]);
+    }
+    final type = AccountType.fromCode(account.read<String>('type'));
+    if (type.kind != AccountKind.asset) return PostInvalid([tr('은행·현금·전자지갑·보증금만 잔액을 맞출 수 있어요')]);
+    if (account.read<int>('active') != 1) return PostInvalid([tr('닫은 지갑에는 기록할 수 없어요')]);
+    final name = account.read<String>('name');
+    final currency = Currency.fromCode(account.read<String>('currency'));
+    final equity = await openingEquity(currency);
+    try {
+      return await db.transaction(() async {
+        final row = await db.queryOne(
+          'SELECT a.balance_unset AS unset, '
+          '(SELECT COALESCE(SUM(p.signed_minor), 0) FROM posting p WHERE p.account_id = a.id) AS s, '
+          '(SELECT MIN(e.event_date) FROM posting p JOIN entry e ON e.id = p.entry_id WHERE p.account_id = a.id) AS first '
+          'FROM account a WHERE a.id = ?',
+          [accountId],
+        );
+        final unset = row!.read<int>('unset') == 1;
+        final diff = balanceMinor - row.read<int>('s');
+        if (diff.abs() > maxEntryMinor) throw _Abort(PostInvalid([tr('금액이 너무 커요')]));
+        if (diff != 0) {
+          final today = clock.todayTokyo();
+          var date = today;
+          if (unset) {
+            final created = LocalDate.tokyoDateOf(
+              DateTime.fromMillisecondsSinceEpoch(account.read<int>('created_at'), isUtc: true),
+            );
+            final first = row.readNullable<String>('first');
+            date = first != null && LocalDate.parse(first).isBefore(created) ? LocalDate.parse(first) : created;
+            if (date.isAfter(today)) date = today;
+          }
+          final result = await _postInTransaction(
+            EntryCommand(
+              kind: EntryKind.opening,
+              eventDate: date,
+              postings: [PostingDraft(accountId, currency, diff), PostingDraft(equity.id, currency, -diff)],
+              memo: unset ? tr('{name} 기초잔액', {'name': name}) : tr('{name} 잔액 맞추기', {'name': name}),
+            ),
+            key,
+          );
+          if (result is! Posted) throw _Abort(result);
+        }
+        if (unset) await db.exec('UPDATE account SET balance_unset = 0 WHERE id = ?', [accountId]);
+        await _audit('account.balance', accountId, null);
+        return Posted(accountId);
+      });
+    } on _Abort catch (a) {
+      return a.result;
+    } on LedgerRuleException catch (e) {
+      return PostInvalid([e.message]);
+    }
+  }
+
   /// 사용자 지갑·카드의 [asOf](포함)까지 잔액.
   Future<List<AccountBalance>> walletBalances({LocalDate? asOf}) async {
     final day = (asOf ?? clock.todayTokyo()).toIso();
     final rows = await db.query(
-      'SELECT a.id, a.name, a.type, a.kind, a.currency, a.active, a.card_pay_day, '
+      'SELECT a.id, a.name, a.type, a.kind, a.currency, a.active, a.card_pay_day, a.balance_unset, '
       'COALESCE((SELECT SUM(p.signed_minor) FROM posting p JOIN entry e ON e.id = p.entry_id '
       '  WHERE p.account_id = a.id AND e.event_date <= ?), 0) AS s '
       'FROM account a WHERE a.system_key IS NULL ORDER BY a.created_at, a.name',
@@ -317,6 +391,7 @@ class LedgerRepository {
       balance: naturalBalance(type.kind, r.read<int>('s')),
       active: r.read<int>('active') == 1,
       cardPayDay: r.readNullable<int>('card_pay_day'),
+      balanceUnset: r.read<int>('balance_unset') == 1,
     );
   }
 

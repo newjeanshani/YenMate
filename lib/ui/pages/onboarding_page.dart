@@ -72,13 +72,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   Future<void> _saveWallets() async {
     int? jpy;
     int? krw;
+    // 비워 두면 '잔액 미입력' 지갑으로 만든다(0엔과 다르다). 0엔도 넣을 수 있다.
     if (_jpyAmount.text.trim().isNotEmpty) {
-      final p = parseAmountInput(_jpyAmount.text, Currency.jpy);
+      final p = parseAmountInput(_jpyAmount.text, Currency.jpy, allowZero: true);
       if (!p.isOk) return setState(() => _error = p.error!);
       jpy = p.minor;
     }
     if (_withKrw && _krwAmount.text.trim().isNotEmpty) {
-      final p = parseAmountInput(_krwAmount.text, Currency.krw);
+      final p = parseAmountInput(_krwAmount.text, Currency.krw, allowZero: true);
       if (!p.isOk) return setState(() => _error = p.error!);
       krw = p.minor;
     }
@@ -92,7 +93,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         name: _jpyName.text.trim().isEmpty ? tr('엔화 지갑') : _jpyName.text,
         type: _travel ? AccountType.cash : AccountType.bank,
         currency: Currency.jpy,
-        openingMinor: jpy ?? 0,
+        openingMinor: jpy,
         key: '$_sessionKey:jpy',
       ),
       if (_withKrw)
@@ -100,7 +101,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           name: _krwName.text.trim().isEmpty ? tr('원화 지갑') : _krwName.text,
           type: AccountType.bank,
           currency: Currency.krw,
-          openingMinor: krw ?? 0,
+          openingMinor: krw,
           key: '$_sessionKey:krw',
         ),
     ];
